@@ -1511,6 +1511,35 @@ def upsert_runtime_run(db_path: Path, record: RuntimeRunRecord) -> None:
         connection.commit()
 
 
+def load_runtime_run(db_path: Path, run_id: str) -> RuntimeRunRecord | None:
+    initialize_database(db_path)
+    with sqlite3.connect(db_path) as connection:
+        connection.row_factory = sqlite3.Row
+        row = connection.execute(
+            """
+            SELECT
+                run_id,
+                work_item_id,
+                role,
+                status,
+                target_repo_root,
+                branch_name,
+                pr_number,
+                result_status,
+                result_summary,
+                started_at,
+                completed_at
+            FROM runtime_runs
+            WHERE run_id = ?
+            """,
+            (run_id,),
+        ).fetchone()
+
+    if row is None:
+        return None
+    return _row_to_runtime_run(row)
+
+
 def append_runtime_event(db_path: Path, event: RuntimeEventRecord) -> int:
     initialize_database(db_path)
     with sqlite3.connect(db_path) as connection:
@@ -1828,6 +1857,22 @@ def load_work_item_state(db_path: Path, work_item_id: str) -> WorkItemStateRecor
     if row is None:
         return None
     return _row_to_work_item_state(row)
+
+
+def _row_to_runtime_run(row: sqlite3.Row) -> RuntimeRunRecord:
+    return RuntimeRunRecord(
+        run_id=str(row["run_id"]),
+        work_item_id=str(row["work_item_id"]),
+        role=str(row["role"]),
+        status=str(row["status"]),
+        target_repo_root=str(row["target_repo_root"]) if row["target_repo_root"] is not None else None,
+        branch_name=str(row["branch_name"]) if row["branch_name"] is not None else None,
+        pr_number=int(row["pr_number"]) if row["pr_number"] is not None else None,
+        result_status=str(row["result_status"]) if row["result_status"] is not None else None,
+        result_summary=str(row["result_summary"]) if row["result_summary"] is not None else None,
+        started_at=str(row["started_at"]) if row["started_at"] is not None else None,
+        completed_at=str(row["completed_at"]) if row["completed_at"] is not None else None,
+    )
 
 
 def _row_to_runtime_event(row: sqlite3.Row) -> RuntimeEventRecord:

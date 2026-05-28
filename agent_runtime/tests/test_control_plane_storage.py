@@ -7,6 +7,7 @@ from agent_runtime.storage.sqlite import (
     RuntimeArtifactRecord,
     RuntimeEventRecord,
     RuntimeMessageRecord,
+    RuntimeRunRecord,
     WorkItemStateRecord,
     append_runtime_event,
     append_runtime_message,
@@ -14,8 +15,10 @@ from agent_runtime.storage.sqlite import (
     load_runtime_artifacts,
     load_runtime_events,
     load_runtime_messages,
+    load_runtime_run,
     load_work_item_state,
     record_runtime_artifact,
+    upsert_runtime_run,
     upsert_work_item_state,
 )
 
@@ -210,3 +213,60 @@ def test_work_item_state_projection_upserts_without_file_moves(tmp_path: Path) -
     assert state.current_run_id == "run-4"
     assert state.pr_number == 209
     assert state.definition_path == "work_items/ready/WI-MAINT-5A-control-plane-schema-foundation.md"
+
+
+def test_runtime_runs_upsert_and_load(tmp_path: Path) -> None:
+    db_path = tmp_path / "state.db"
+
+    assert load_runtime_run(db_path, "run-1") is None
+
+    upsert_runtime_run(
+        db_path,
+        RuntimeRunRecord(
+            run_id="run-1",
+            work_item_id="WI-MAINT-5A",
+            role="coding",
+            status="running",
+            target_repo_root="/path/to/repo",
+            branch_name="feature/branch",
+            pr_number=123,
+            started_at="2026-05-27T10:00:00Z",
+        ),
+    )
+
+    run = load_runtime_run(db_path, "run-1")
+    assert run is not None
+    assert run.work_item_id == "WI-MAINT-5A"
+    assert run.role == "coding"
+    assert run.status == "running"
+    assert run.target_repo_root == "/path/to/repo"
+    assert run.branch_name == "feature/branch"
+    assert run.pr_number == 123
+    assert run.result_status is None
+    assert run.result_summary is None
+    assert run.started_at == "2026-05-27T10:00:00Z"
+    assert run.completed_at is None
+
+    upsert_runtime_run(
+        db_path,
+        RuntimeRunRecord(
+            run_id="run-1",
+            work_item_id="WI-MAINT-5A",
+            role="coding",
+            status="completed",
+            target_repo_root="/path/to/repo",
+            branch_name="feature/branch",
+            pr_number=123,
+            result_status="success",
+            result_summary="Done",
+            started_at="2026-05-27T10:00:00Z",
+            completed_at="2026-05-27T11:00:00Z",
+        ),
+    )
+
+    updated_run = load_runtime_run(db_path, "run-1")
+    assert updated_run is not None
+    assert updated_run.status == "completed"
+    assert updated_run.result_status == "success"
+    assert updated_run.result_summary == "Done"
+    assert updated_run.completed_at == "2026-05-27T11:00:00Z"
