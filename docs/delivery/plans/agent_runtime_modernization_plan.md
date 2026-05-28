@@ -6,9 +6,12 @@
 - Status: Active
 - Owner: PM / Coordination Agent
 - Linked audit: [agent_runtime_audit_2026-04-21.md](../../guides/agent_runtime_audit_2026-04-21.md)
+- Linked ADR: [ADR-005: Agent Runtime Repository Boundary](../../adr/ADR-005-agent-runtime-repository-boundary.md)
 - Linked repo-local template: [agent_runtime_modernization_plan_template.md](./agent_runtime_modernization_plan_template.md)
+- Related extraction plan: [agent_runtime_repository_extraction_plan.md](./agent_runtime_repository_extraction_plan.md)
+- Related control-plane plan: [agent_runtime_control_plane_plan.md](./agent_runtime_control_plane_plan.md)
 - Linked umbrella issue: [#195](https://github.com/tomanizer/risk-manager/issues/195)
-- Last updated: `2026-04-21`
+- Last updated: `2026-05-27`
 
 ## 1. Problem Statement
 
@@ -28,6 +31,8 @@ The main modernization goal is not "more automation" in the abstract. The goal i
 - PR/review/CI context ingestion
 - human gates and resume behavior
 - lifecycle side effects after coding, review, and merge
+
+ADR-005 records the long-term repository boundary: Risk Manager remains the run-the-bank product repository, while `agent_runtime` is the change-the-bank delivery runtime. It also records a plane separation rule: product code, governance/planning, project-operation instructions, and inter-agent runtime communication are separate concerns. The physical repository split is deliberately deferred until the runtime can operate against an explicit target repository root, consume repo-specific governance as configuration or an agent pack, and keep transient agent communication out of source-control canon. The detailed work-item lifecycle, message-bus, database, and artifact-store migration path is tracked in [agent_runtime_control_plane_plan.md](./agent_runtime_control_plane_plan.md).
 
 ## 2. Outcome Statement By Mode
 

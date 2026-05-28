@@ -107,6 +107,117 @@ CREATE TABLE IF NOT EXISTS supervisor_state (
     active_run_id TEXT,
     updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE IF NOT EXISTS runtime_runs (
+    run_id           TEXT PRIMARY KEY,
+    work_item_id     TEXT NOT NULL,
+    role             TEXT NOT NULL,
+    status           TEXT NOT NULL,
+    target_repo_root TEXT,
+    branch_name      TEXT,
+    pr_number        INTEGER,
+    result_status    TEXT,
+    result_summary   TEXT,
+    started_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at     TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_runtime_runs_work_item
+    ON runtime_runs(work_item_id, started_at);
+
+CREATE TABLE IF NOT EXISTS runtime_events (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id             TEXT,
+    work_item_id       TEXT,
+    event_type         TEXT NOT NULL,
+    actor              TEXT,
+    role               TEXT,
+    payload_json       TEXT NOT NULL DEFAULT '{}',
+    artifact_refs_json TEXT NOT NULL DEFAULT '[]',
+    causation_id       TEXT,
+    correlation_id     TEXT,
+    created_at         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_runtime_events_run
+    ON runtime_events(run_id, created_at, id);
+
+CREATE INDEX IF NOT EXISTS idx_runtime_events_work_item
+    ON runtime_events(work_item_id, created_at, id);
+
+CREATE TABLE IF NOT EXISTS runtime_messages (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id             TEXT,
+    work_item_id       TEXT,
+    sender_role        TEXT NOT NULL,
+    recipient_role     TEXT NOT NULL,
+    message_type       TEXT NOT NULL,
+    payload_json       TEXT NOT NULL DEFAULT '{}',
+    artifact_refs_json TEXT NOT NULL DEFAULT '[]',
+    status             TEXT NOT NULL DEFAULT 'pending',
+    causation_id       TEXT,
+    correlation_id     TEXT,
+    created_at         TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    consumed_at        TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_runtime_messages_run
+    ON runtime_messages(run_id, created_at, id);
+
+CREATE INDEX IF NOT EXISTS idx_runtime_messages_work_item
+    ON runtime_messages(work_item_id, created_at, id);
+
+CREATE TABLE IF NOT EXISTS runtime_artifacts (
+    artifact_id    TEXT PRIMARY KEY,
+    run_id         TEXT,
+    work_item_id   TEXT,
+    artifact_type  TEXT NOT NULL,
+    uri            TEXT NOT NULL,
+    content_sha256 TEXT,
+    media_type     TEXT,
+    created_at     TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_runtime_artifacts_run
+    ON runtime_artifacts(run_id, created_at);
+
+CREATE TABLE IF NOT EXISTS runtime_leases (
+    lease_id     TEXT PRIMARY KEY,
+    run_id       TEXT,
+    work_item_id TEXT,
+    lease_type   TEXT NOT NULL,
+    resource     TEXT NOT NULL,
+    status       TEXT NOT NULL,
+    acquired_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    released_at  TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_runtime_leases_resource
+    ON runtime_leases(resource, status);
+
+CREATE TABLE IF NOT EXISTS external_snapshots (
+    snapshot_id  TEXT PRIMARY KEY,
+    run_id       TEXT,
+    work_item_id TEXT,
+    source       TEXT NOT NULL,
+    external_id  TEXT,
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    captured_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS idx_external_snapshots_run
+    ON external_snapshots(run_id, captured_at);
+
+CREATE TABLE IF NOT EXISTS work_item_state (
+    work_item_id    TEXT PRIMARY KEY,
+    definition_path TEXT NOT NULL,
+    status          TEXT NOT NULL,
+    current_run_id  TEXT,
+    pr_number       INTEGER,
+    owner_role      TEXT,
+    blocked_reason  TEXT,
+    updated_at      TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 """
 
 EXPECTED_WORKFLOW_RUN_COLUMNS = (
@@ -163,6 +274,93 @@ EXPECTED_SUPERVISOR_STATE_COLUMNS = (
     "last_action",
     "last_reason",
     "active_run_id",
+    "updated_at",
+)
+
+EXPECTED_RUNTIME_RUN_COLUMNS = (
+    "run_id",
+    "work_item_id",
+    "role",
+    "status",
+    "target_repo_root",
+    "branch_name",
+    "pr_number",
+    "result_status",
+    "result_summary",
+    "started_at",
+    "completed_at",
+)
+
+EXPECTED_RUNTIME_EVENT_COLUMNS = (
+    "id",
+    "run_id",
+    "work_item_id",
+    "event_type",
+    "actor",
+    "role",
+    "payload_json",
+    "artifact_refs_json",
+    "causation_id",
+    "correlation_id",
+    "created_at",
+)
+
+EXPECTED_RUNTIME_MESSAGE_COLUMNS = (
+    "id",
+    "run_id",
+    "work_item_id",
+    "sender_role",
+    "recipient_role",
+    "message_type",
+    "payload_json",
+    "artifact_refs_json",
+    "status",
+    "causation_id",
+    "correlation_id",
+    "created_at",
+    "consumed_at",
+)
+
+EXPECTED_RUNTIME_ARTIFACT_COLUMNS = (
+    "artifact_id",
+    "run_id",
+    "work_item_id",
+    "artifact_type",
+    "uri",
+    "content_sha256",
+    "media_type",
+    "created_at",
+)
+
+EXPECTED_RUNTIME_LEASE_COLUMNS = (
+    "lease_id",
+    "run_id",
+    "work_item_id",
+    "lease_type",
+    "resource",
+    "status",
+    "acquired_at",
+    "released_at",
+)
+
+EXPECTED_EXTERNAL_SNAPSHOT_COLUMNS = (
+    "snapshot_id",
+    "run_id",
+    "work_item_id",
+    "source",
+    "external_id",
+    "payload_json",
+    "captured_at",
+)
+
+EXPECTED_WORK_ITEM_STATE_COLUMNS = (
+    "work_item_id",
+    "definition_path",
+    "status",
+    "current_run_id",
+    "pr_number",
+    "owner_role",
+    "blocked_reason",
     "updated_at",
 )
 
@@ -260,6 +458,100 @@ class TelemetryEventRecord:
     id: int | None = None
 
 
+@dataclass(frozen=True)
+class RuntimeRunRecord:
+    run_id: str
+    work_item_id: str
+    role: str
+    status: str
+    target_repo_root: str | None = None
+    branch_name: str | None = None
+    pr_number: int | None = None
+    result_status: str | None = None
+    result_summary: str | None = None
+    started_at: str | None = None
+    completed_at: str | None = None
+
+
+@dataclass(frozen=True)
+class RuntimeEventRecord:
+    event_type: str
+    run_id: str | None = None
+    work_item_id: str | None = None
+    actor: str | None = None
+    role: str | None = None
+    payload: dict[str, object] = field(default_factory=dict)
+    artifact_refs: tuple[str, ...] = ()
+    causation_id: str | None = None
+    correlation_id: str | None = None
+    created_at: str | None = None
+    id: int | None = None
+
+
+@dataclass(frozen=True)
+class RuntimeMessageRecord:
+    sender_role: str
+    recipient_role: str
+    message_type: str
+    run_id: str | None = None
+    work_item_id: str | None = None
+    payload: dict[str, object] = field(default_factory=dict)
+    artifact_refs: tuple[str, ...] = ()
+    status: str = "pending"
+    causation_id: str | None = None
+    correlation_id: str | None = None
+    created_at: str | None = None
+    consumed_at: str | None = None
+    id: int | None = None
+
+
+@dataclass(frozen=True)
+class RuntimeArtifactRecord:
+    artifact_id: str
+    artifact_type: str
+    uri: str
+    run_id: str | None = None
+    work_item_id: str | None = None
+    content_sha256: str | None = None
+    media_type: str | None = None
+    created_at: str | None = None
+
+
+@dataclass(frozen=True)
+class RuntimeLeaseRecord:
+    lease_id: str
+    lease_type: str
+    resource: str
+    status: str
+    run_id: str | None = None
+    work_item_id: str | None = None
+    acquired_at: str | None = None
+    released_at: str | None = None
+
+
+@dataclass(frozen=True)
+class ExternalSnapshotRecord:
+    snapshot_id: str
+    source: str
+    run_id: str | None = None
+    work_item_id: str | None = None
+    external_id: str | None = None
+    payload: dict[str, object] = field(default_factory=dict)
+    captured_at: str | None = None
+
+
+@dataclass(frozen=True)
+class WorkItemStateRecord:
+    work_item_id: str
+    definition_path: str
+    status: str
+    current_run_id: str | None = None
+    pr_number: int | None = None
+    owner_role: str | None = None
+    blocked_reason: str | None = None
+    updated_at: str | None = None
+
+
 def _verify_workflow_events_schema(connection: sqlite3.Connection) -> None:
     rows = connection.execute("PRAGMA table_info(workflow_events)").fetchall()
     if not rows:
@@ -304,6 +596,17 @@ def _verify_supervisor_state_schema(connection: sqlite3.Connection) -> None:
         raise RuntimeError("database initialization failed: supervisor_state table is missing columns: " + ", ".join(missing_columns))
 
 
+def _verify_table_schema(connection: sqlite3.Connection, table_name: str, expected_columns: tuple[str, ...]) -> None:
+    rows = connection.execute(f"PRAGMA table_info({table_name})").fetchall()
+    if not rows:
+        raise RuntimeError(f"database initialization failed: {table_name} table was not created")
+
+    actual_columns = {row[1] for row in rows}
+    missing_columns = [column for column in expected_columns if column not in actual_columns]
+    if missing_columns:
+        raise RuntimeError(f"database initialization failed: {table_name} table is missing columns: " + ", ".join(missing_columns))
+
+
 def _ensure_expected_columns(connection: sqlite3.Connection) -> None:
     rows = connection.execute("PRAGMA table_info(workflow_runs)").fetchall()
     actual_columns = {row[1] for row in rows}
@@ -338,6 +641,13 @@ def initialize_database(db_path: Path) -> None:
         _verify_worktree_leases_schema(connection)
         _verify_workflow_events_schema(connection)
         _verify_supervisor_state_schema(connection)
+        _verify_table_schema(connection, "runtime_runs", EXPECTED_RUNTIME_RUN_COLUMNS)
+        _verify_table_schema(connection, "runtime_events", EXPECTED_RUNTIME_EVENT_COLUMNS)
+        _verify_table_schema(connection, "runtime_messages", EXPECTED_RUNTIME_MESSAGE_COLUMNS)
+        _verify_table_schema(connection, "runtime_artifacts", EXPECTED_RUNTIME_ARTIFACT_COLUMNS)
+        _verify_table_schema(connection, "runtime_leases", EXPECTED_RUNTIME_LEASE_COLUMNS)
+        _verify_table_schema(connection, "external_snapshots", EXPECTED_EXTERNAL_SNAPSHOT_COLUMNS)
+        _verify_table_schema(connection, "work_item_state", EXPECTED_WORK_ITEM_STATE_COLUMNS)
         connection.commit()
 
 
@@ -1123,3 +1433,466 @@ def load_telemetry_events(
             )
         )
     return tuple(results)
+
+
+# ---------------------------------------------------------------------------
+# Runtime control-plane records
+# ---------------------------------------------------------------------------
+
+
+def _json_dict(payload_json: str | None, *, field_name: str, row_id: object) -> dict[str, object]:
+    if not payload_json:
+        return {}
+    try:
+        raw = json.loads(payload_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in {field_name} for row {row_id!r}: {exc}") from exc
+    if not isinstance(raw, dict):
+        raise ValueError(f"Expected dictionary for {field_name}, got {type(raw).__name__}")
+    return {str(key): value for key, value in raw.items()}
+
+
+def _json_string_tuple(payload_json: str | None, *, field_name: str, row_id: object) -> tuple[str, ...]:
+    if not payload_json:
+        return ()
+    try:
+        raw = json.loads(payload_json)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"Invalid JSON in {field_name} for row {row_id!r}: {exc}") from exc
+    if not isinstance(raw, list):
+        raise ValueError(f"Expected list for {field_name}, got {type(raw).__name__}")
+    return tuple(str(item) for item in raw)
+
+
+def upsert_runtime_run(db_path: Path, record: RuntimeRunRecord) -> None:
+    initialize_database(db_path)
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO runtime_runs (
+                run_id,
+                work_item_id,
+                role,
+                status,
+                target_repo_root,
+                branch_name,
+                pr_number,
+                result_status,
+                result_summary,
+                started_at,
+                completed_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP), ?)
+            ON CONFLICT(run_id) DO UPDATE SET
+                work_item_id = excluded.work_item_id,
+                role = excluded.role,
+                status = excluded.status,
+                target_repo_root = excluded.target_repo_root,
+                branch_name = excluded.branch_name,
+                pr_number = excluded.pr_number,
+                result_status = excluded.result_status,
+                result_summary = excluded.result_summary,
+                completed_at = excluded.completed_at
+            """,
+            (
+                record.run_id,
+                record.work_item_id,
+                record.role,
+                record.status,
+                record.target_repo_root,
+                record.branch_name,
+                record.pr_number,
+                record.result_status,
+                record.result_summary,
+                record.started_at,
+                record.completed_at,
+            ),
+        )
+        connection.commit()
+
+
+def append_runtime_event(db_path: Path, event: RuntimeEventRecord) -> int:
+    initialize_database(db_path)
+    with sqlite3.connect(db_path) as connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO runtime_events (
+                run_id,
+                work_item_id,
+                event_type,
+                actor,
+                role,
+                payload_json,
+                artifact_refs_json,
+                causation_id,
+                correlation_id,
+                created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+            """,
+            (
+                event.run_id,
+                event.work_item_id,
+                event.event_type,
+                event.actor,
+                event.role,
+                json.dumps(event.payload, sort_keys=True, default=str),
+                json.dumps(list(event.artifact_refs), sort_keys=True),
+                event.causation_id,
+                event.correlation_id,
+                event.created_at,
+            ),
+        )
+        connection.commit()
+        return cursor.lastrowid or 0
+
+
+def load_runtime_events(
+    db_path: Path,
+    *,
+    run_id: str | None = None,
+    work_item_id: str | None = None,
+    limit: int = 100,
+) -> tuple[RuntimeEventRecord, ...]:
+    if limit < 1:
+        raise ValueError(f"limit must be positive, got {limit}")
+    initialize_database(db_path)
+
+    conditions: list[str] = []
+    params: list[object] = []
+    if run_id is not None:
+        conditions.append("run_id = ?")
+        params.append(run_id)
+    if work_item_id is not None:
+        conditions.append("work_item_id = ?")
+        params.append(work_item_id)
+    where_clause = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+    params.append(limit)
+
+    with sqlite3.connect(db_path) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            f"""
+            SELECT
+                id,
+                run_id,
+                work_item_id,
+                event_type,
+                actor,
+                role,
+                payload_json,
+                artifact_refs_json,
+                causation_id,
+                correlation_id,
+                created_at
+            FROM runtime_events
+            {where_clause}
+            ORDER BY created_at ASC, id ASC
+            LIMIT ?
+            """,
+            params,
+        ).fetchall()
+
+    return tuple(_row_to_runtime_event(row) for row in rows)
+
+
+def append_runtime_message(db_path: Path, message: RuntimeMessageRecord) -> int:
+    initialize_database(db_path)
+    with sqlite3.connect(db_path) as connection:
+        cursor = connection.execute(
+            """
+            INSERT INTO runtime_messages (
+                run_id,
+                work_item_id,
+                sender_role,
+                recipient_role,
+                message_type,
+                payload_json,
+                artifact_refs_json,
+                status,
+                causation_id,
+                correlation_id,
+                created_at,
+                consumed_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP), ?)
+            """,
+            (
+                message.run_id,
+                message.work_item_id,
+                message.sender_role,
+                message.recipient_role,
+                message.message_type,
+                json.dumps(message.payload, sort_keys=True, default=str),
+                json.dumps(list(message.artifact_refs), sort_keys=True),
+                message.status,
+                message.causation_id,
+                message.correlation_id,
+                message.created_at,
+                message.consumed_at,
+            ),
+        )
+        connection.commit()
+        return cursor.lastrowid or 0
+
+
+def load_runtime_messages(
+    db_path: Path,
+    *,
+    run_id: str | None = None,
+    work_item_id: str | None = None,
+    limit: int = 100,
+) -> tuple[RuntimeMessageRecord, ...]:
+    if limit < 1:
+        raise ValueError(f"limit must be positive, got {limit}")
+    initialize_database(db_path)
+
+    conditions: list[str] = []
+    params: list[object] = []
+    if run_id is not None:
+        conditions.append("run_id = ?")
+        params.append(run_id)
+    if work_item_id is not None:
+        conditions.append("work_item_id = ?")
+        params.append(work_item_id)
+    where_clause = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+    params.append(limit)
+
+    with sqlite3.connect(db_path) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            f"""
+            SELECT
+                id,
+                run_id,
+                work_item_id,
+                sender_role,
+                recipient_role,
+                message_type,
+                payload_json,
+                artifact_refs_json,
+                status,
+                causation_id,
+                correlation_id,
+                created_at,
+                consumed_at
+            FROM runtime_messages
+            {where_clause}
+            ORDER BY created_at ASC, id ASC
+            LIMIT ?
+            """,
+            params,
+        ).fetchall()
+
+    return tuple(_row_to_runtime_message(row) for row in rows)
+
+
+def record_runtime_artifact(db_path: Path, artifact: RuntimeArtifactRecord) -> None:
+    initialize_database(db_path)
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO runtime_artifacts (
+                artifact_id,
+                run_id,
+                work_item_id,
+                artifact_type,
+                uri,
+                content_sha256,
+                media_type,
+                created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, COALESCE(?, CURRENT_TIMESTAMP))
+            ON CONFLICT(artifact_id) DO UPDATE SET
+                run_id = excluded.run_id,
+                work_item_id = excluded.work_item_id,
+                artifact_type = excluded.artifact_type,
+                uri = excluded.uri,
+                content_sha256 = excluded.content_sha256,
+                media_type = excluded.media_type
+            """,
+            (
+                artifact.artifact_id,
+                artifact.run_id,
+                artifact.work_item_id,
+                artifact.artifact_type,
+                artifact.uri,
+                artifact.content_sha256,
+                artifact.media_type,
+                artifact.created_at,
+            ),
+        )
+        connection.commit()
+
+
+def load_runtime_artifacts(
+    db_path: Path,
+    *,
+    run_id: str | None = None,
+    work_item_id: str | None = None,
+) -> tuple[RuntimeArtifactRecord, ...]:
+    initialize_database(db_path)
+
+    conditions: list[str] = []
+    params: list[object] = []
+    if run_id is not None:
+        conditions.append("run_id = ?")
+        params.append(run_id)
+    if work_item_id is not None:
+        conditions.append("work_item_id = ?")
+        params.append(work_item_id)
+    where_clause = ("WHERE " + " AND ".join(conditions)) if conditions else ""
+
+    with sqlite3.connect(db_path) as connection:
+        connection.row_factory = sqlite3.Row
+        rows = connection.execute(
+            f"""
+            SELECT
+                artifact_id,
+                run_id,
+                work_item_id,
+                artifact_type,
+                uri,
+                content_sha256,
+                media_type,
+                created_at
+            FROM runtime_artifacts
+            {where_clause}
+            ORDER BY created_at ASC, artifact_id ASC
+            """,
+            params,
+        ).fetchall()
+
+    return tuple(_row_to_runtime_artifact(row) for row in rows)
+
+
+def upsert_work_item_state(db_path: Path, record: WorkItemStateRecord) -> None:
+    initialize_database(db_path)
+    with sqlite3.connect(db_path) as connection:
+        connection.execute(
+            """
+            INSERT INTO work_item_state (
+                work_item_id,
+                definition_path,
+                status,
+                current_run_id,
+                pr_number,
+                owner_role,
+                blocked_reason,
+                updated_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+            ON CONFLICT(work_item_id) DO UPDATE SET
+                definition_path = excluded.definition_path,
+                status = excluded.status,
+                current_run_id = excluded.current_run_id,
+                pr_number = excluded.pr_number,
+                owner_role = excluded.owner_role,
+                blocked_reason = excluded.blocked_reason,
+                updated_at = CURRENT_TIMESTAMP
+            """,
+            (
+                record.work_item_id,
+                record.definition_path,
+                record.status,
+                record.current_run_id,
+                record.pr_number,
+                record.owner_role,
+                record.blocked_reason,
+            ),
+        )
+        connection.commit()
+
+
+def load_work_item_state(db_path: Path, work_item_id: str) -> WorkItemStateRecord | None:
+    initialize_database(db_path)
+    with sqlite3.connect(db_path) as connection:
+        connection.row_factory = sqlite3.Row
+        row = connection.execute(
+            """
+            SELECT
+                work_item_id,
+                definition_path,
+                status,
+                current_run_id,
+                pr_number,
+                owner_role,
+                blocked_reason,
+                updated_at
+            FROM work_item_state
+            WHERE work_item_id = ?
+            """,
+            (work_item_id,),
+        ).fetchone()
+
+    if row is None:
+        return None
+    return _row_to_work_item_state(row)
+
+
+def _row_to_runtime_event(row: sqlite3.Row) -> RuntimeEventRecord:
+    return RuntimeEventRecord(
+        id=int(row["id"]),
+        run_id=str(row["run_id"]) if row["run_id"] is not None else None,
+        work_item_id=str(row["work_item_id"]) if row["work_item_id"] is not None else None,
+        event_type=str(row["event_type"]),
+        actor=str(row["actor"]) if row["actor"] is not None else None,
+        role=str(row["role"]) if row["role"] is not None else None,
+        payload=_json_dict(str(row["payload_json"]) if row["payload_json"] is not None else None, field_name="payload_json", row_id=row["id"]),
+        artifact_refs=_json_string_tuple(
+            str(row["artifact_refs_json"]) if row["artifact_refs_json"] is not None else None,
+            field_name="artifact_refs_json",
+            row_id=row["id"],
+        ),
+        causation_id=str(row["causation_id"]) if row["causation_id"] is not None else None,
+        correlation_id=str(row["correlation_id"]) if row["correlation_id"] is not None else None,
+        created_at=str(row["created_at"]) if row["created_at"] is not None else None,
+    )
+
+
+def _row_to_runtime_message(row: sqlite3.Row) -> RuntimeMessageRecord:
+    return RuntimeMessageRecord(
+        id=int(row["id"]),
+        run_id=str(row["run_id"]) if row["run_id"] is not None else None,
+        work_item_id=str(row["work_item_id"]) if row["work_item_id"] is not None else None,
+        sender_role=str(row["sender_role"]),
+        recipient_role=str(row["recipient_role"]),
+        message_type=str(row["message_type"]),
+        payload=_json_dict(str(row["payload_json"]) if row["payload_json"] is not None else None, field_name="payload_json", row_id=row["id"]),
+        artifact_refs=_json_string_tuple(
+            str(row["artifact_refs_json"]) if row["artifact_refs_json"] is not None else None,
+            field_name="artifact_refs_json",
+            row_id=row["id"],
+        ),
+        status=str(row["status"]),
+        causation_id=str(row["causation_id"]) if row["causation_id"] is not None else None,
+        correlation_id=str(row["correlation_id"]) if row["correlation_id"] is not None else None,
+        created_at=str(row["created_at"]) if row["created_at"] is not None else None,
+        consumed_at=str(row["consumed_at"]) if row["consumed_at"] is not None else None,
+    )
+
+
+def _row_to_runtime_artifact(row: sqlite3.Row) -> RuntimeArtifactRecord:
+    return RuntimeArtifactRecord(
+        artifact_id=str(row["artifact_id"]),
+        run_id=str(row["run_id"]) if row["run_id"] is not None else None,
+        work_item_id=str(row["work_item_id"]) if row["work_item_id"] is not None else None,
+        artifact_type=str(row["artifact_type"]),
+        uri=str(row["uri"]),
+        content_sha256=str(row["content_sha256"]) if row["content_sha256"] is not None else None,
+        media_type=str(row["media_type"]) if row["media_type"] is not None else None,
+        created_at=str(row["created_at"]) if row["created_at"] is not None else None,
+    )
+
+
+def _row_to_work_item_state(row: sqlite3.Row) -> WorkItemStateRecord:
+    return WorkItemStateRecord(
+        work_item_id=str(row["work_item_id"]),
+        definition_path=str(row["definition_path"]),
+        status=str(row["status"]),
+        current_run_id=str(row["current_run_id"]) if row["current_run_id"] is not None else None,
+        pr_number=int(row["pr_number"]) if row["pr_number"] is not None else None,
+        owner_role=str(row["owner_role"]) if row["owner_role"] is not None else None,
+        blocked_reason=str(row["blocked_reason"]) if row["blocked_reason"] is not None else None,
+        updated_at=str(row["updated_at"]) if row["updated_at"] is not None else None,
+    )
