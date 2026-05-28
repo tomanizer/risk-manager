@@ -3,6 +3,8 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from agent_runtime.storage.sqlite import (
     RuntimeArtifactRecord,
     RuntimeEventRecord,
@@ -93,7 +95,7 @@ def test_runtime_events_are_append_only_and_loadable_by_run_and_work_item(tmp_pa
             artifact_refs=("artifact-2",),
             causation_id=str(first_id),
             correlation_id="corr-1",
-            created_at="2026-05-27T10:01:00Z",
+            created_at="2026-05-27T09:59:00Z",
         ),
     )
 
@@ -141,7 +143,7 @@ def test_runtime_messages_preserve_roles_payload_and_artifact_refs(tmp_path: Pat
             artifact_refs=("diff",),
             status="ready",
             correlation_id="corr-2",
-            created_at="2026-05-27T11:30:00Z",
+            created_at="2026-05-27T10:30:00Z",
         ),
     )
 
@@ -153,6 +155,30 @@ def test_runtime_messages_preserve_roles_payload_and_artifact_refs(tmp_path: Pat
     assert messages[0].artifact_refs == ("handoff-json", "handoff-md")
     assert messages[0].status == "pending"
     assert messages[1].artifact_refs == ("diff",)
+
+
+def test_runtime_payloads_reject_non_json_values(tmp_path: Path) -> None:
+    db_path = tmp_path / "state.db"
+
+    with pytest.raises(TypeError):
+        append_runtime_event(
+            db_path,
+            RuntimeEventRecord(
+                event_type="runner.dispatch.started",
+                payload={"invalid": object()},
+            ),
+        )
+
+    with pytest.raises(TypeError):
+        append_runtime_message(
+            db_path,
+            RuntimeMessageRecord(
+                sender_role="pm",
+                recipient_role="coding",
+                message_type="handoff.bundle.created",
+                payload={"invalid": object()},
+            ),
+        )
 
 
 def test_runtime_artifact_references_round_trip(tmp_path: Path) -> None:

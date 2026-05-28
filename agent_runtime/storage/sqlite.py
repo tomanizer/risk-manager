@@ -1565,7 +1565,7 @@ def append_runtime_event(db_path: Path, event: RuntimeEventRecord) -> int:
                 event.event_type,
                 event.actor,
                 event.role,
-                json.dumps(event.payload, sort_keys=True, default=str),
+                json.dumps(event.payload, sort_keys=True),
                 json.dumps(list(event.artifact_refs), sort_keys=True),
                 event.causation_id,
                 event.correlation_id,
@@ -1616,7 +1616,7 @@ def load_runtime_events(
                 created_at
             FROM runtime_events
             {where_clause}
-            ORDER BY created_at ASC, id ASC
+            ORDER BY id ASC
             LIMIT ?
             """,
             params,
@@ -1652,7 +1652,7 @@ def append_runtime_message(db_path: Path, message: RuntimeMessageRecord) -> int:
                 message.sender_role,
                 message.recipient_role,
                 message.message_type,
-                json.dumps(message.payload, sort_keys=True, default=str),
+                json.dumps(message.payload, sort_keys=True),
                 json.dumps(list(message.artifact_refs), sort_keys=True),
                 message.status,
                 message.causation_id,
@@ -1707,7 +1707,7 @@ def load_runtime_messages(
                 consumed_at
             FROM runtime_messages
             {where_clause}
-            ORDER BY created_at ASC, id ASC
+            ORDER BY id ASC
             LIMIT ?
             """,
             params,
