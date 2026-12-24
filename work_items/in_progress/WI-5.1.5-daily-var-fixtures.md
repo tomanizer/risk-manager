@@ -2,7 +2,7 @@
 
 ## Status
 
-**IN PROGRESS** - PRD-5.1-v2 (spec commit c9c0a5a) passed independent contract review and awaits a human merge to `main`. The PM approved this stack for coding on the spec branch.
+**IN PROGRESS** - PRD-5.1-v2 (spec commit c9c0a5a) passed independent contract review and awaits a human merge to `main`. The PM agent directed coding on a local stack before that decision. No human has yet approved the stack, so the dispatch gate below remains open and must clear before merge.
 
 ## Blocker
 
