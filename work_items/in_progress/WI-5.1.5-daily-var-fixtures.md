@@ -2,7 +2,7 @@
 
 ## Status
 
-**READY, NOT YET DISPATCHABLE** - PRD-5.1-v2 (spec commit c9c0a5a) passed independent contract review. It awaits a human merge to `main` or explicit human approval to build on the spec branch as a stack. Do not assign this item for coding before one of those is recorded.
+**IN PROGRESS** - PRD-5.1-v2 (spec commit c9c0a5a) passed independent contract review and awaits a human merge to `main`. The PM approved this stack for coding on the spec branch.
 
 ## Blocker
 
