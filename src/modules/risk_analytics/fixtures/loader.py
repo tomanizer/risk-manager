@@ -7,6 +7,7 @@ import os
 from collections import Counter
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -40,8 +41,8 @@ class FixtureRow(BaseModel):
 
     node_ref: NodeRef
     measure_type: MeasureType
-    value: float
-    status: SummaryStatus
+    value: float = Field(strict=True, allow_inf_nan=False)
+    status: Literal[SummaryStatus.OK, SummaryStatus.DEGRADED]
 
 
 class FixtureSnapshot(BaseModel):

@@ -1,0 +1,87 @@
+"""One populated point has the same meaning across all retrieval surfaces."""
+
+from __future__ import annotations
+
+import json
+from math import inf, nan
+
+import pytest
+from jsonschema import Draft202012Validator
+from pydantic import ValidationError
+
+from src.modules.risk_analytics import get_risk_change_profile, get_risk_delta, get_risk_history, get_risk_summary
+from src.modules.risk_analytics.contracts import SummaryStatus
+from src.modules.risk_analytics.fixtures import RiskSummaryFixturePack, resolve_default_fixture_path
+
+
+def _pack() -> dict:
+    data = json.loads(resolve_default_fixture_path().read_text(encoding="utf-8"))
+    data["snapshots"] = data["snapshots"][:3]
+    for snapshot in data["snapshots"]:
+        snapshot["rows"] = [next(row for row in snapshot["rows"] if row["node_ref"]["node_id"] == "FIRM_GRP" and row["measure_type"] == "VAR_1D_99")]
+    return data
+
+
+def _schema() -> Draft202012Validator:
+    path = resolve_default_fixture_path().with_suffix(".schema.json")
+    return Draft202012Validator(json.loads(path.read_text(encoding="utf-8")))
+
+
+@pytest.mark.parametrize("status", sorted(set(SummaryStatus) - {SummaryStatus.OK, SummaryStatus.DEGRADED}))
+def test_service_outcomes_cannot_be_stored_as_numeric_observations(status):
+    data = _pack()
+    data["snapshots"][1]["rows"][0]["status"] = status.value
+    assert not _schema().is_valid(data)
+    with pytest.raises(ValidationError):
+        RiskSummaryFixturePack.model_validate(data)
+
+
+@pytest.mark.parametrize("bad_value", [nan, inf, -inf, True, "123", None])
+def test_values_must_be_finite_numbers(bad_value):
+    data = _pack()
+    data["snapshots"][0]["rows"][0]["value"] = bad_value
+    # JSON itself has no non-finite numbers. Also reject them from permissive decoders.
+    if not isinstance(bad_value, float):
+        assert not _schema().is_valid(data)
+    with pytest.raises(ValidationError):
+        RiskSummaryFixturePack.model_validate(data)
+
+
+@pytest.mark.parametrize("position", [0, 1, 2], ids=["history", "comparison", "current"])
+@pytest.mark.parametrize("source", ["clean", "row", "snapshot"])
+def test_status_is_consistent_from_intake_to_profile(position, source):
+    data = _pack()
+    affected = data["snapshots"][position]
+    if source == "row":
+        affected["rows"][0]["status"] = "DEGRADED"
+    if source == "snapshot":
+        affected["is_degraded"] = True
+    assert _schema().is_valid(data)
+    pack = RiskSummaryFixturePack.model_validate(data)
+    index = pack.build_index()
+    anchor = pack.snapshots[-1]
+    row = anchor.rows[0]
+    scope = row.node_ref, row.measure_type
+    pins = dict(snapshot_id=anchor.snapshot_id, fixture_index=index)
+    history = get_risk_history(*scope, pack.calendar[0], anchor.as_of_date, **pins)
+    summary = get_risk_summary(*scope, anchor.as_of_date, **pins)
+    profile = get_risk_change_profile(*scope, anchor.as_of_date, **pins)
+    delta = get_risk_delta(*scope, anchor.as_of_date, **pins)
+
+    degraded = source != "clean"
+    status = SummaryStatus.DEGRADED if degraded else SummaryStatus.OK
+    assert [p.value for p in history.points] == [120, 123, 121]
+    assert history.points[position].status is status
+    assert history.status is summary.status is profile.status is status
+    assert delta.status is (status if position > 0 else SummaryStatus.OK)
+    assert summary.delta_abs == profile.delta_abs == delta.delta_abs == -2
+    assert summary.history_points_used == profile.history_points_used == (2 if degraded else 3)
+    expected_mean = [122, 120.5, 121.5][position] if degraded else 364 / 3
+    assert summary.rolling_mean == profile.rolling_mean == expected_mean
+    if degraded:
+        day = affected["as_of_date"]
+        assert f"DEGRADED_HISTORY_DATES:{day}" in profile.status_reasons
+        if position > 0:
+            reason = ("COMPARE_POINT_DEGRADED:" if position == 1 else "CURRENT_POINT_DEGRADED:") + day
+            assert reason in profile.status_reasons and reason in delta.status_reasons
+    assert profile == get_risk_change_profile(*scope, anchor.as_of_date, **pins)

@@ -92,12 +92,6 @@
           "type": "string",
           "enum": [
             "OK",
-            "PARTIAL",
-            "MISSING_COMPARE",
-            "MISSING_HISTORY",
-            "MISSING_NODE",
-            "MISSING_SNAPSHOT",
-            "UNSUPPORTED_MEASURE",
             "DEGRADED"
           ]
         }
