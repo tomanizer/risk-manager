@@ -52,21 +52,21 @@ The v2 result has its own type and run ID. Both IDs use the `drun_` prefix, so c
 
 WI-5.1.5 depends only on contracts already implemented on `main`: the PRD-1.1-v2 and PRD-2.1 pack models and services, and the shared `EvidenceRef`. It must not import or wait for anything in the table below.
 
-WI-5.1.6 waits for every row. "Not accepted" means that no merged PRD defines the contract. This PRD states what the workflow needs from each one and does not define it.
+WI-5.1.6 waits for every row. "Not accepted" means that no merged PRD defines the contract. "Specified" means that a branch commit defines it: the specification is not merged and the contract is not implemented on `main`, so the row is still open. This PRD states what the workflow needs from each one and does not define it.
 
-| Contract needed by WI-5.1.6 | Owner | State when this PRD was written |
+| Contract needed by WI-5.1.6 | Owner | State at this revision |
 | --- | --- | --- |
 | Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12 | Drafted, not accepted |
 | Validated control input, and `validate_assessment` with and without a controls index | PRD-2.1, WI-2.1.7 | Drafted, not accepted |
-| `PROFILE_WINDOW_DAYS`: the public length of the default profile window, 60 | PRD-1.1-v2, WI-1.1.13 | Not accepted |
-| `get_profile_dates`: the business dates of that window from the pinned calendar, including dates without data | PRD-1.1-v2, WI-1.1.13 | Not accepted |
-| `validate_profile_history`: rejects a summary or history that disagrees with the pinned risk index | PRD-1.1-v2, WI-1.1.13 | Not accepted |
-| `validate_saved_profile_history`: checks a stored profile against its stored history and dates without retrieval | PRD-1.1-v2, WI-1.1.13 | Not accepted |
-| `validate_saved_profile_sources`: checks that all stored targets agree on snapshot IDs and dates without retrieval | PRD-1.1-v2, WI-1.1.13 | Not accepted |
+| `PROFILE_WINDOW_DAYS`: the public length of the default profile window, 60 | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, reviewed, not merged |
+| `get_profile_dates`: the business dates of that window from the pinned calendar, including dates without data | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, reviewed, not merged |
+| `validate_profile_history`: rejects a summary, profile or history that disagrees with the pinned risk index | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, reviewed, not merged |
+| `validate_saved_profile_history`: checks a stored profile against its stored history and dates without retrieval | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, reviewed, not merged |
+| `validate_saved_profile_sources`: checks that all stored targets agree on snapshot IDs and dates without retrieval | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, reviewed, not merged |
 | `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Accepted, not implemented |
 | `assess_time_series` returning `TimeSeriesAssessment`, with telemetry | PRD-4.3, WI-4.3.2 to WI-4.3.4 | Accepted, not implemented |
-| `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, planned for WI-4.2.5 | Not accepted |
-| `TimeSeriesAssessment.validate_for_handoff()` | PRD-4.3, planned for WI-4.3.3 | Not accepted |
+| `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, WI-4.2.5 | Specified at 5c40a8e, under review, not merged |
+| `TimeSeriesAssessment.validate_for_handoff()`, and `WALKER_VERSION` exported from the Time Series package | PRD-4.3, WI-4.3.3 | Specified at 5c40a8e, under review, not merged |
 
 If an accepted contract does not meet the need stated here, stop WI-5.1.6 and return the conflict to the PRD author. Do not add a private substitute to the orchestrator.
 
@@ -207,8 +207,8 @@ The jump itself causes the `RISING` flag. The same history with an unchanged las
 - All other packs: no reasons, and history is `OK` with 60 points.
 - Clean and Gap controls: `TRUSTED` with assessment status `OK` and no blocking or cautionary codes.
 - Failed controls: `BLOCKED` with assessment status `OK`, blocking code `RECONCILIATION_FAIL` and the evidence reference retained on the fourth check.
-- `missing-book`: the second target returns a `MISSING_NODE` service error.
-- `blocked`: the target returns a `MISSING_SNAPSHOT` service error.
+- `missing-book`: for the second target, the profile and the assessment each return a `MISSING_NODE` service error. `get_risk_history` returns a `RiskHistorySeries` with no points and status `MISSING_NODE`.
+- `blocked`: the profile and the assessment each return a `MISSING_SNAPSHOT` service error. `get_risk_history`, called with the requested snapshot ID, returns a `RiskHistorySeries` with no points and status `MISSING_SNAPSHOT`.
 
 ### Determinism and identity
 
@@ -253,7 +253,7 @@ Invalid requests, malformed packs and contradictory evidence raise `ValueError`.
 
 `supersedes_run_id` states that this run corrects an earlier one.
 
-- It must be null or a complete run ID matching `^drun_[0-9a-f]{64}$`. Reject anything else, including a blank value or a fixture case key.
+- It must be null or a complete run ID: `drun_` followed by exactly 64 lowercase hex digits and nothing else. Match the whole string, for example with Python's `re.fullmatch` and `drun_[0-9a-f]{64}`. Reject anything else, including a blank value, a fixture case key or a run ID followed by a newline.
 - It is stored in the result and is part of the new run's identity.
 - The run does not look up the earlier run, check that it exists or compare its content. The caller owns that claim.
 - The earlier result is never changed or withdrawn, and it remains valid as a record of its own inputs.
@@ -329,7 +329,7 @@ Call the Data Controller Walker once for each selected target, before any interp
 
 ### 3. Risk quality
 
-Get the window with `get_profile_dates` and the pinned history with `get_risk_history` over its first and last dates. Do this on a hold as well, so that the facts remain visible. Pass the summary and history to `validate_profile_history`. The comparison date is the one resolved by the service. Never substitute an earlier available value for a missing one.
+Get the window with `get_profile_dates` and the pinned history with `get_risk_history` over its first and last dates. Do this on a hold as well, so that the facts remain visible. Pass the summary and history to `validate_profile_history` before any walker call. This first check cannot cover the two volatility classifications, because a summary does not carry them. Step 4 checks the final profile. The comparison date is the one resolved by the service. Never substitute an earlier available value for a missing one.
 
 Use the first row that applies. The quality is `UNAVAILABLE` for skipped and excluded targets.
 
@@ -341,17 +341,31 @@ Use the first row that applies. The quality is `UNAVAILABLE` for skipped and exc
 | `HISTORY_LIMITED` | Fewer than `PROFILE_WINDOW_DAYS` profile dates, a profile or history status other than `OK`, or either volatility classification is `INSUFFICIENT_HISTORY` |
 | `USABLE` | None of the above |
 
+Apply the table twice with the same rules:
+
+1. **Before the walkers,** use the summary, the history and the profile dates. The volatility classifications are not yet available, so leave that condition out. This provisional quality decides walker eligibility.
+2. **After step 4 has retrieved and checked the final profile,** apply the whole table. This is the recorded quality, and every later step uses it.
+
+The second pass can only change `USABLE` to `HISTORY_LIMITED`. Both are eligible, so eligibility never changes.
+
 A prior value of zero is present. Keep its signed change and null percentage, and continue as normal.
 
 ### 4. Interpretation
 
-Call the walkers only when the control handoff is `READY_FOR_HANDOFF` or `PROCEED_WITH_CAVEAT` and the quality is `USABLE` or `HISTORY_LIMITED`. In every other case call neither walker, and get the facts directly from `get_risk_change_profile`.
+Call the walkers only when the control handoff is `READY_FOR_HANDOFF` or `PROCEED_WITH_CAVEAT` and the provisional quality is `USABLE` or `HISTORY_LIMITED`. In every other case call neither walker, and get the facts directly from `get_risk_change_profile`.
 
 For an eligible target, call `summarize_change` and `assess_time_series` once each with the same pins and default options.
 
 - Call `validate_for_handoff()` on each returned result, including when the other walker failed.
-- Both nested profiles must be equal, and the profile must agree with the selected summary. Otherwise raise `ValueError`.
+- When both walkers return a result, their nested profiles must be equal. Otherwise raise `ValueError`.
 - If one walker returns a service error, keep the other result and use its profile. If both fail, get the profile directly.
+
+Check the final `RiskChangeProfile` of every selected target, whether it came from a walker or directly, and on holds and unusable comparisons as well:
+
+- Every field that it shares with `RiskSummary` must equal the selected summary. Otherwise raise `ValueError`.
+- Pass the profile and the history to `validate_profile_history` with the pinned risk index. This compares `volatility_regime` and `volatility_change_flag` with the service result.
+
+Only a profile that passes both checks may be returned or used in a later step.
 
 The orchestrator never recalculates, merges or overwrites a walker classification.
 
@@ -429,7 +443,7 @@ Canonical JSON has sorted object keys, `,` and `:` separators without spaces, un
 `manifest` holds:
 
 - `risk` and `controls`, each with `data_version`, `service_version` and `sha256`. The digest covers the complete pack, including its calendar, every snapshot, row and evidence reference, even those the run did not read.
-- `quant_version`, `time_series_version` and `orchestrator_version`, recorded even when no walker runs.
+- `quant_version`, `time_series_version` and `orchestrator_version`, recorded in every run. The walker versions come from the exported constants `QUANT_WALKER_VERSION` in `src/walkers/quant/` and `WALKER_VERSION` in the Time Series package (PRD-4.3), including when no walker runs. A returned walker result must carry the same version.
 
 `run_id` is `drun_` followed by the SHA-256 hex digest of the canonical JSON object with exactly these keys: `as_of_date`, `snapshot_id`, `candidate_targets`, `measure_type`, `unit`, `supersedes_run_id` and `manifest`. Targets are complete `NodeRef` objects in request order, including display names. Elapsed time, file paths and wall-clock time never enter the identity.
 
@@ -452,13 +466,13 @@ Then require:
 4. control assessments accepted by `validate_assessment` without an index
 5. each profile and history accepted by `validate_saved_profile_history` with the stored `profile_dates`, and all selected pairs together accepted by `validate_saved_profile_sources`
 6. nested walker profiles equal to the target profile, and walker results accepted by `validate_for_handoff()`
-7. control handoff, quality, walker eligibility, final handoff, driver status, action, counts, flags, terminal status and timestamp equal to those the live rules derive from the stored evidence
+7. `readiness_state`, `readiness_reason_codes`, and each target's `outcome`, control handoff, quality, walker eligibility, final handoff, driver status, action, counts, flags, terminal status and timestamp equal to those the live rules derive from the stored evidence
 
 Repeated targets have the same hierarchy scope, legal entity, node level and node ID. Apart from display names, their evidence, outcomes and actions must be identical. Reject opposing results for one scope even if each is consistent alone.
 
 ## Telemetry (WI-5.1.6)
 
-Emit one `daily_run_v2` event for each returned result through the shared `emit_operation`, using the shared mapping from terminal status and `include_trace_context=False`. Include `run_id`, `snapshot_id`, `orchestrator_version`, `requested_count` and `assessed_count`. Never log packs, results or evidence. Extend the `src/orchestrators/` note in the adoption matrix. Shared infrastructure does not change.
+Emit one `daily_run_v2` event for each returned result through the shared `emit_operation`, using the shared mapping from terminal status and `include_trace_context=False`. Include `run_id`, `snapshot_id`, `orchestrator_version`, `quant_version`, `time_series_version`, `requested_count` and `assessed_count`. The three versions equal the manifest values and are present in every event, including when no walker runs. The two walker versions have separate names because one run can use both walkers. Never log packs, results or evidence. Extend the `src/orchestrators/` note in the adoption matrix. Shared infrastructure does not change.
 
 ## Acceptance criteria
 
@@ -491,7 +505,8 @@ Beyond the synthetic cases, cover these with test-local packs:
 - **Prior values:** zero, missing, first calendar date, and missing alongside other history gaps.
 - **Controls:** warning, unknown check, degraded assessment, missing control context, and a control snapshot missing from an otherwise ready run.
 - **Walker errors:** either or both walkers returning a typed error, including mixed success across targets.
-- **Correction links:** null, a valid v1 or v2 run ID, blank text and a case key.
+- **Correction links:** null, a valid v1 or v2 run ID, blank text, a case key and a valid run ID followed by a newline.
+- **Altered live profile:** a changed `volatility_regime` or `volatility_change_flag`, or a shared field that differs from the summary, in a profile from the walkers and in one retrieved directly on a hold. Each raises `ValueError`.
 - **Altered saved results:** a percentage rounded in every stored copy, a calendar without a date still listed as a gap, a clean history with a false degradation reason, and conflicting snapshot IDs between targets.
 
 ## Issue decomposition guidance
