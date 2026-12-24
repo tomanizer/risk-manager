@@ -2,7 +2,7 @@
 
 ## Status
 
-**READY. Spec reviewed, awaiting human merge or stacked delivery.**
+**IN PROGRESS. Spec reviewed, PM approved stacked delivery.**
 
 This item matches PRD-2.1 at spec commit `7c5de31`, which passed independent review and is not merged to `main`. Before coding starts, a human must merge it or approve carrying it in the same stack below the code change. If the PRD text changes, recheck this item first.
 
