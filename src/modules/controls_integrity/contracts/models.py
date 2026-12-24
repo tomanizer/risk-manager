@@ -75,7 +75,7 @@ class NormalizedControlRecord(BaseModel):
     check_state: CheckState
     reason_codes: tuple[ReasonCode, ...] = Field(default_factory=tuple)
     evidence_refs: tuple[EvidenceRef, ...] = Field(default_factory=tuple)
-    is_row_degraded: bool = False
+    is_row_degraded: bool = Field(default=False, strict=True)
 
     @model_validator(mode="before")
     @classmethod

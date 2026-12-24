@@ -5,10 +5,12 @@ from __future__ import annotations
 import json
 import os
 from collections import Counter
+from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
 
 from src.modules.controls_integrity.contracts import (
     CheckType,
@@ -37,6 +39,18 @@ def resolve_default_controls_integrity_fixture_path() -> Path:
     )
 
 
+def _require_recorded_fields(row: object) -> object:
+    """A serialized check must explicitly supply even the empty and false fields."""
+    if isinstance(row, Mapping):
+        for field in ("reason_codes", "evidence_refs", "is_row_degraded"):
+            if field not in row:
+                raise ValueError(f"missing required normalized control field {field}")
+    return row
+
+
+_RecordedCheck = Annotated[NormalizedControlRecord, BeforeValidator(_require_recorded_fields)]
+
+
 class ControlsIntegrityFixtureSnapshot(BaseModel):
     """One pinned snapshot slice of normalized control rows."""
 
@@ -44,7 +58,7 @@ class ControlsIntegrityFixtureSnapshot(BaseModel):
 
     snapshot_id: str
     as_of_date: date
-    rows: tuple[NormalizedControlRecord, ...] = Field(default_factory=tuple)
+    rows: tuple[_RecordedCheck, ...] = Field(default_factory=tuple)
 
     @model_validator(mode="after")
     def validate_snapshot(self) -> ControlsIntegrityFixtureSnapshot:

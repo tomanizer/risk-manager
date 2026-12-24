@@ -9,7 +9,11 @@ from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from src.modules.controls_integrity.contracts import ControlCheckResult, ReasonCode
-from src.modules.controls_integrity.fixtures import ControlsIntegrityFixturePack, resolve_default_controls_integrity_fixture_path
+from src.modules.controls_integrity.fixtures import (
+    ControlsIntegrityFixturePack,
+    load_controls_integrity_fixture_pack,
+    resolve_default_controls_integrity_fixture_path,
+)
 from src.orchestrators.daily_risk_investigation import HandoffStatus, start_daily_run
 
 
@@ -22,6 +26,27 @@ def controls():
     data["snapshots"] = [snapshot]
     row = next(r for r in snapshot["rows"] if r["check_state"] == "FAIL")
     return data, row, Draft202012Validator(schema)
+
+
+@pytest.mark.parametrize(
+    "field, value",
+    [("reason_codes", None), ("evidence_refs", None), ("is_row_degraded", None), ("is_row_degraded", 0), ("is_row_degraded", "false")],
+)
+def test_pass_requires_explicit_normalized_inputs(controls, tmp_path, field, value):
+    data, row, validator = controls
+    row.update(check_state="PASS", reason_codes=[], evidence_refs=[], is_row_degraded=False)
+    validator.validate(data)
+    if value is None:
+        del row[field]
+    else:
+        row[field] = value
+    path = tmp_path / "controls.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert not validator.is_valid(data)
+    with pytest.raises(ValidationError, match=field):
+        ControlsIntegrityFixturePack.model_validate(data)
+    with pytest.raises(ValidationError, match=field):
+        load_controls_integrity_fixture_pack(path)
 
 
 @pytest.mark.parametrize("state", ["WARN", "FAIL", "UNKNOWN"])
