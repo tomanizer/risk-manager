@@ -2,7 +2,7 @@
 
 ## Status
 
-**READY, NOT YET DISPATCHABLE** - PRD-5.1-v2 (spec commit c9c0a5a) passed independent contract review. It awaits a human merge to `main` or explicit human approval to build on the spec branch as a stack. Do not assign this item for coding before one of those is recorded.
+**READY, NOT YET DISPATCHABLE** - PRD-5.1-v2 (spec commit 7ec2a47) passed independent contract review. It awaits a human merge to `main` or explicit human approval to build on the spec branch as a stack. Do not assign this item for coding before one of those is recorded.
 
 ## Blocker
 
@@ -175,7 +175,7 @@ Degraded and edge cases are covered by `degraded-prior`, `history-gap`, `missing
 
 Stop and return to PM when:
 
-- PRD-5.1-v2 is neither merged nor approved for stacking, or its fixture section has changed since c9c0a5a
+- PRD-5.1-v2 is neither merged nor approved for stacking, or its fixture section has changed since 7ec2a47
 - a pack does not match its pinned digest, or a service result differs from the PRD
 - a passing result would require a change under `src/`, to a schema or to an existing pack
 - the work appears to need WI-1.1.12, WI-2.1.7, WI-1.1.13 or a walker

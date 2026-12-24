@@ -8,44 +8,44 @@
 
 ### Contracts from the PRD dependency table
 
-"Not accepted" means that no merged PRD defines the contract.
+"Specified" means that a reviewed branch commit defines the contract. The specification is not merged and the contract is not implemented on `main`, so every row is still open. Each specification and implementation needs a human merge.
 
 | Contract | Owner | State | What clears it |
 | --- | --- | --- | --- |
-| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12 | Drafted, not accepted | PRD-1.1-v2 defines the rules, then WI-1.1.12 is implemented and merged |
-| Validated control input, and `validate_assessment` with and without a controls index | PRD-2.1, WI-2.1.7 | Drafted, not accepted | PRD-2.1 defines both, then WI-2.1.7 is implemented and merged |
-| `PROFILE_WINDOW_DAYS` | PRD-1.1-v2, WI-1.1.13 | Not accepted | PRD-1.1-v2 defines it, then WI-1.1.13 is implemented and merged |
-| `get_profile_dates` | PRD-1.1-v2, WI-1.1.13 | Not accepted | As above |
-| `validate_profile_history` | PRD-1.1-v2, WI-1.1.13 | Not accepted | As above |
-| `validate_saved_profile_history` | PRD-1.1-v2, WI-1.1.13 | Not accepted | As above |
-| `validate_saved_profile_sources` | PRD-1.1-v2, WI-1.1.13 | Not accepted | As above |
-| `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Accepted, not implemented | WI-4.2.5, WI-4.2.6 and WI-4.2.7 merge in order. Their typed-contract prerequisite, WI-4.2.4, is already merged. |
+| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12 | Specified at 917dccc. Code at fceee14, not merged | The specification and WI-1.1.12 merge |
+| Validated control input, and `validate_assessment` with and without a controls index | PRD-2.1, WI-2.1.7 | Specified at 7c5de31. Code under review, not merged | The specification and WI-2.1.7 merge |
+| `PROFILE_WINDOW_DAYS` | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, not implemented on `main` | The specification, WI-1.1.12 and then WI-1.1.13 merge |
+| `get_profile_dates` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
+| `validate_profile_history` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
+| `validate_saved_profile_history` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
+| `validate_saved_profile_sources` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
+| `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Accepted, not implemented | WI-4.2.5, WI-4.2.6 and WI-4.2.7 merge in order. WI-4.2.5 also waits for a human decision on moves of exactly 5% or 20%. |
 | `assess_time_series` returning `TimeSeriesAssessment`, with telemetry | PRD-4.3, WI-4.3.2 to WI-4.3.4 | Accepted, not implemented | WI-4.3.2, WI-4.3.3 and WI-4.3.4 merge in order |
-| `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, planned for WI-4.2.5 | Not accepted | PRD-4.2-v2 defines it, WI-4.2.5 is updated to include it, then WI-4.2.5 merges |
-| `TimeSeriesAssessment.validate_for_handoff()` | PRD-4.3, planned for WI-4.3.3 | Not accepted | PRD-4.3 defines it, WI-4.3.3 is updated to include it, then WI-4.3.3 merges |
+| `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, WI-4.2.5 | Specified at 5c40a8e, not implemented | The specification and WI-4.2.5 merge |
+| `TimeSeriesAssessment.validate_for_handoff()`, and `WALKER_VERSION` exported from the Time Series package | PRD-4.3, WI-4.3.3 | Specified at 5c40a8e, not implemented | The specification and WI-4.3.3 merge |
 
-The PRD / Spec Author owns each contract definition, the Issue Planner creates or updates the work items, the Coding Agent implements them, and a human decides each merge. WI-1.1.12, WI-1.1.13 and WI-2.1.7 have no work-item file at the spec commit. Candidate code and drafts exist on the local branch codex/daily-var-attribution, but unmerged code does not clear a row.
-
-**Stale lifecycle state, not a code blocker:** WI-4.2.4 merged in PR #193 (2134d2a), but its file is still in `work_items/in_progress/`, and WI-4.2.5 still names it as a blocker. PM should correct both.
+The work items for WI-1.1.12, WI-1.1.13 and WI-2.1.7 exist on their own plan branches and not on this one. The updated Quant and Time Series items, including the move of WI-4.2.4 to `work_items/done/`, are on plan/walker-items-handoff. Candidate code on codex/daily-var-attribution does not clear a row.
 
 ### Other blockers
 
 | Blocker | Owner | What clears it |
 | --- | --- | --- |
-| PRD-5.1-v2 is not on `main` | Human | It passed independent contract review and awaits merge |
-| The PRD points and human decisions below are open | PRD / Spec Author and human | Each one is settled in the PRD |
+| PRD-5.1-v2 is not on `main` | Human | It passed independent contract review, including the clarifications at 7ec2a47, and awaits merge |
+| The two human decisions below are open | Human | A human answers each one, and the PRD changes first if an answer differs from its text |
 | WI-5.1.5 is not implemented on `main` | Coding Agent, Review Agent, then human | WI-5.1.5 merges |
 | The split below is not approved | PM, with the PRD / Spec Author if the PRD's decomposition guidance must change | PM records the decision and has work items with approved IDs created |
 
-### PRD points to settle before this item becomes ready
+### PRD points settled at 7ec2a47
 
-Raised by the independent contract review. **Owner:** PRD / Spec Author. Line numbers refer to PRD-5.1-v2 at c9c0a5a.
+The independent contract review raised five points. All are resolved in PRD-5.1-v2 at 7ec2a47 and no longer block this item. Line numbers refer to that commit.
 
-1. **Re-derived fields (line 455, rule 7):** also name `outcome`, `readiness_state` and `readiness_reason_codes` among the fields that must equal the live rules' result.
-2. **When quality is final (lines 336-348):** say that quality is finalised after profile retrieval. The volatility classifications used by `HISTORY_LIMITED` are on the profile, which is retrieved after the first quality check.
-3. **Telemetry (line 461):** settle `walker_version` in the `daily_run_v2` event. The current field list omits it, and a run can use two analytical walkers.
-4. **Time Series version (line 432):** say where `time_series_version` comes from when no walker runs. The manifest requires it in every run.
-5. **Run ID validation (line 256):** require a full match. In Python's `re`, `$` also matches before a trailing newline, so the written pattern can accept an invalid ID.
+1. **Re-derived fields (line 469, rule 7): resolved.** `readiness_state`, `readiness_reason_codes` and each target's `outcome` must equal the live rules' result.
+2. **When quality is final (lines 344-349): resolved.** A provisional quality decides walker eligibility. The recorded quality is set after the final profile has been retrieved and checked (lines 363-368).
+3. **Telemetry (line 475): resolved.** The `daily_run_v2` event carries `quant_version` and `time_series_version`, equal to the manifest values, in every event.
+4. **Time Series version (line 446): resolved.** It comes from the exported `WALKER_VERSION`, including when no walker runs. The Quant version comes from `QUANT_WALKER_VERSION`.
+5. **Run ID validation (line 256): resolved.** The whole string must match. A run ID followed by a newline is rejected.
+
+The second quality pass can change `USABLE` to `HISTORY_LIMITED` only as a safeguard. Genuine output cannot reach that change: `USABLE` needs 60 dates with `OK` profile and history, which gives enough points for both volatility classifications. Cover the table row in the policy unit tests. No end-to-end test is needed.
 
 ### Human decisions
 
@@ -129,9 +129,11 @@ The often-quoted figure of about 2,050 added lines is the net change to the orch
 
 Known differences from PRD-5.1-v2, to fix when the code is reused:
 
-1. `supersedes_run_id` accepts any nonblank text. A probe run accepted `degraded-prior` and `drun_xyz`. The PRD requires null or a complete run ID, at entry and on reload. Use a full match (see PRD point 5).
+1. `supersedes_run_id` accepts any nonblank text. A probe run accepted `degraded-prior` and `drun_xyz`. The PRD requires null or a complete run ID, at entry and on reload. Use a full match (PRD line 256).
 2. A saved result with `orchestrator_version` 9.9.9 reloads if its run ID is recomputed. The PRD fixes the version of this contract at `2.0.0`.
 3. `validated_daily_json()` and the attribution exports must be removed.
+4. `v2.py` passes only the summary and history to `validate_profile_history`. It compares the final profile with the summary's fields but never validates the profile itself, so an altered volatility classification is not compared with the pinned index. The PRD requires the check for every selected target, including on holds.
+5. The `daily_run_v2` event omits `quant_version` and `time_series_version`. The PRD requires both in every event.
 
 The probe also ran all ten synthetic cases. Quality, final handoff, driver, action, terminal status, `partial` and `degraded` matched the PRD table. `corrected` was run without its correction link. This was not a full review.
 
@@ -155,8 +157,11 @@ The commits cannot be assigned whole to slices: e01dbc2 and 8d9a2e3 each touch e
 - **Outcome:** `start_daily_run_v2` returns the PRD result for live inputs.
 - **Files:** `v2.py` and `test_daily_v2.py`.
 - **Source commits:** the `v2.py` and integration-test parts of e01dbc2, 8d9a2e3, bd88a8d and 3dc2e89.
-- **Boundary:** request checks, readiness, selection, control gate, pinned evidence checks, walker calls and the telemetry event. Not yet exported from the package, because the full result rules arrive in slice C. Includes difference 1 at entry.
-- **Tests:** all ten synthetic cases, the live items in the PRD's "Test intent", contradiction injection before walker calls, one event with no payload, and unchanged v1 results. Move the event and invalid-input tests here from `test_daily_v2_replay.py`.
+- **Boundary:** request checks, readiness, selection, control gate, pinned evidence checks, walker calls, final profile checks and the telemetry event. Not yet exported from the package, because the full result rules arrive in slice C. Includes difference 1 at entry, and differences 4 and 5.
+- **Tests:** all ten synthetic cases, the live items in the PRD's "Test intent", contradiction injection before walker calls, one event with no payload, and unchanged v1 results. Also add:
+  - **Altered live profile:** a changed `volatility_regime`, a changed `volatility_change_flag`, and a shared field that differs from the summary. Test each in a profile from the walkers and in one retrieved directly on a hold. Each raises `ValueError` and emits no `daily_run_v2` event. For the walker case, give both walkers the same altered profile and a matching interpretation, so that `validate_for_handoff()` and the equal-profile check pass and the final check is what fails.
+  - **Event versions:** `orchestrator_version`, `quant_version` and `time_series_version` equal the manifest values, in a run with walker results and in a run where no walker runs, such as `blocked`.
+- **Test source:** move the event and invalid-input tests here from `test_daily_v2_replay.py`.
 - **Size:** about 250 source lines plus about 400 test lines.
 
 ### Slice C: saved results, replay and public export
@@ -174,11 +179,12 @@ This order keeps v2 private until saved-result validation is present, so `main` 
 
 The WI-5.1.6 list in the PRD's "Acceptance criteria" applies in full after slice C.
 
-| PRD criterion | Slice |
+| PRD requirement | Slice |
 | --- | --- |
 | Every synthetic case returns its expected v2 result | B |
 | Every requested target is accounted for in order, and no run without an assessed target completes cleanly | B, rechecked on reload in C |
 | No walker call on a hold, degraded current value, or missing or degraded comparison | B |
+| Every event carries the three manifest versions | B |
 | Contradictory evidence raises `ValueError` before it affects a result | A for target results, B for live inputs, C for run results |
 | No result names a cause, and a held target never receives `REQUEST_ATTRIBUTION` | A for the rules, B for results |
 | Reused snapshot IDs with changed content give a new run ID | A for the function, C end to end |
@@ -200,7 +206,7 @@ Unit, integration and replay tests as allocated above. Every item in the PRD's "
 - Any row in the blocker table is not cleared, or its accepted contract does not meet the PRD's stated need. Return the conflict to the PRD author.
 - A slice needs a private copy of an upstream rule, a change to v1, or a change to shared infrastructure.
 - A slice needs `validated_daily_json()` or attribution code.
-- The split has not been approved, or a PRD point or human decision above is still open.
+- The split has not been approved, or a human decision above is still open.
 
 ## Review focus
 
@@ -215,12 +221,12 @@ PM / Coordination Agent for the split and dependency tracking. Coding Agent only
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Fails until PRD-5.1-v2 is merged and the listed points are settled.
+1. **Linked contract** - Fails until PRD-5.1-v2 is merged. The five review points are settled at 7ec2a47.
 2. **Scope clarity** - Scope is explicit, but the item is too large for one PR until the split is approved.
 3. **Dependency clarity** - Fails. Dependencies are listed and unresolved.
 4. **Target location** - Met.
 5. **Acceptance clarity** - Met through the PRD and the slice table.
 6. **Test clarity** - Met at item level. Each approved slice needs its own list.
 7. **Evidence / replay** - Met.
-8. **Decision closure** - Fails. Two human decisions, five PRD points and the upstream contracts remain open.
+8. **Decision closure** - Fails. Two human decisions remain open, and the upstream contracts are not merged.
 9. **Shared infra** - Met. Canon and adoption impact are stated.
