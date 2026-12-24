@@ -2,9 +2,9 @@
 
 ## Status
 
-**READY, with one open condition: the spec's review and merge order.**
+**READY. Spec reviewed, awaiting human merge or stacked delivery.**
 
-This item matches PRD-2.1 at spec commit `7c5de31`. That commit is not merged to `main`. Before coding starts, it must pass independent review, and a human must merge it or approve carrying it in the same stack below the code change. If review changes the PRD, recheck this item first.
+This item matches PRD-2.1 at spec commit `7c5de31`, which passed independent review and is not merged to `main`. Before coding starts, a human must merge it or approve carrying it in the same stack below the code change. If the PRD text changes, recheck this item first.
 
 ## Linked PRD
 
@@ -38,7 +38,7 @@ Complete, in `work_items/done/`:
 - WI-2.1.6-shared-evidence-ref-extraction
 - WI-5.1.2-stage-execution-end-to-end (used by the pinned handoff test)
 
-Outstanding: review and merge order of the PRD-2.1 change at `7c5de31`, as described in Status.
+Outstanding: human merge or stacked delivery of the reviewed PRD-2.1 change at `7c5de31`.
 
 ## Scope
 
@@ -51,7 +51,10 @@ Outstanding: review and merge order of the PRD-2.1 change at `7c5de31`, as descr
 
 1. `evidence_refs` accepts sets, frozensets, deques, generators and dict views in `NormalizedControlRecord` and `ControlCheckResult`, and so in Python input to the pack model. The PRD allows only lists or tuples. `reason_codes` already rejects other containers.
 2. A typed row copy whose `evidence_refs` is a set or frozenset raises `TypeError` when the index is built. The PRD requires `ValueError`. `pack.model_dump(warnings="error")` in the `ControlsIntegrityFixtureIndex` constructor fails before revalidation starts, so the fix for gap 1 in `contracts/models.py` does not cover this. Fix it in `src/modules/controls_integrity/fixtures/loader.py`.
-3. Leading or trailing whitespace in `service_version`, `data_version`, a snapshot `snapshot_id` or a row `snapshot_id` is not rejected as the PRD requires. The schema accepts all four. The pack model and loader accept padded versions, strip a padded row `snapshot_id`, and accept a padded snapshot `snapshot_id` when the snapshot has no rows.
+3. Leading or trailing whitespace in `service_version`, `data_version`, a snapshot `snapshot_id` or a row `snapshot_id` is not rejected as the PRD requires. The schema accepts all four. The pack model and loader accept padded versions, strip a padded row `snapshot_id`, and accept a padded snapshot `snapshot_id` when the snapshot has no rows. The fix must:
+   - use a schema pattern that rejects a trailing newline. In Python's regex engine, a pattern such as `^\S(.*\S)?$` accepts `"v1\n"`, because `$` also matches before a final newline.
+   - check a serialized row `snapshot_id` before `NormalizedControlRecord` strips it
+   - check the snapshot's own `snapshot_id` directly, not only by comparison with its rows
 
 ## Target area
 
@@ -150,13 +153,13 @@ Test type: unit tests in the two listed test files. Every test already on `main`
 | T8 | Contradictory rows (degraded `PASS`, reasonless failure, mismatched code) rejected through the loader | 4 to 6 |
 | T9 | An invalid default pack raises `ValueError` from `get_integrity_assessment`; clear the cached default index before and after | 11 |
 | T10 | Late evidence on `FAIL` and `UNKNOWN`, and a mix of late and usable references | 16 |
-| T11 | `CONTROL_ROW_DEGRADED` without the flag leaves status `OK` | 15 |
+| T11 | Pin the deliberate current behaviour: a `WARN` row and a `FAIL` row, each with evidence, `CONTROL_ROW_DEGRADED`, its check-specific code and `is_row_degraded = false`, each give `assessment_status = OK` when no other check degrades it. The check result keeps `CONTROL_ROW_DEGRADED`. | 15 |
 | T12 | `validate_assessment` accepts service output, in both modes, for a missing required check, a degraded row and filtered late evidence, using an index built from a modified pack | 17, 20 |
 | T13 | Without an index: `OK` and `DEGRADED` both accepted for a `CONTROL_ROW_DEGRADED` check; `OK` rejected with `EVIDENCE_REF_MISSING` | 19 |
 | T14 | With an index: a snapshot for another date and a target with no control records rejected | 20 |
 | T15 | Missing and reordered checks rejected, using a typed copy to bypass the model | 18 |
 | T16 | All existing fixture assessments match the pre-change baseline (see Evidence and replay) | 22 |
-| T17 | Leading space, trailing space and trailing newline in each of the four exact identifiers rejected by the schema, pack model and loader. Include a padded snapshot `snapshot_id` with no rows, and a padded row `snapshot_id` alone. | 12 |
+| T17 | Leading space, trailing space and trailing newline in each of the four exact identifiers rejected by the schema, pack model and loader. The trailing newline must be tested directly against the schema. Include a padded snapshot `snapshot_id` with no rows, and a padded row `snapshot_id` under an unpadded snapshot. | 12 |
 | T18 | Padded `calendar_basis` accepted; typed `NormalizedControlRecord` and `IntegrityAssessment` constructors still strip padded identifiers | 12 |
 | T19 | With an invalid default pack, `ValueError` is raised for requests that would otherwise give a missing snapshot, a missing node, missing control context, a snapshot/date mismatch and a normal assessment. A blank `snapshot_id` argument still gives its own request error. | 13 |
 | T20 | A saved assessment with a mismatched reason code raises when loaded; one with a contradictory `trust_state` loads, then raises in `validate_assessment`. A saved pack with the current `service_version` and an invalid row raises through the loader. | 14 |
@@ -190,8 +193,8 @@ git diff --name-only <base>..HEAD
 
 Stop and return to PM or the PRD author if:
 
-- the spec change has not passed review and been merged or approved for the stack
-- review changes the PRD text this item relies on
+- the reviewed spec change has not been merged or approved for the stack
+- the PRD text this item relies on changes
 - an existing test on `main` would have to change
 - a fixture assessment, fixture data or `service_version` would have to change
 - a rule needs a new reason code, a new status or different trust precedence
@@ -213,9 +216,9 @@ Coding Agent, after the condition in Status is met. Independent Review Agent nex
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Open condition: the PRD at `7c5de31` needs review and human merge, or approval in the same stack.
+1. **Linked contract** - Open condition: the PRD at `7c5de31` is reviewed and awaits human merge or stacked delivery.
 2. **Scope clarity** - Met. One outcome: control input and assessment consistency checks.
-3. **Dependency clarity** - Work items are done. The same open spec condition applies.
+3. **Dependency clarity** - Work items are done. The same merge condition applies to the spec.
 4. **Target location** - Met. Eight named files.
 5. **Acceptance clarity** - Met. Twenty-two pass/fail criteria.
 6. **Test clarity** - Met. Existing coverage and twenty tests to add are listed.
