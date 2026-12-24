@@ -2,11 +2,11 @@
 
 ## Status
 
-**READY** - PRD-4.3 is merged and materialized as WI-4.3.1 in `work_items/done/`. This is the contract-first implementation slice for the Time Series Walker v1.
+**IN PROGRESS** - PRD-4.3 is merged and materialized as WI-4.3.1 in `work_items/done/`. This is the contract-first implementation slice for the Time Series Walker v1.
 
 ## Blocker
 
-- None. PM can assign this slice to Coding Agent.
+- None.
 
 ## Linked PRD
 
