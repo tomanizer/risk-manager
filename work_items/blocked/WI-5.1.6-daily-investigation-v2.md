@@ -19,20 +19,40 @@
 | `validate_profile_history` | PRD-1.1-v2, WI-1.1.13 | Not accepted | As above |
 | `validate_saved_profile_history` | PRD-1.1-v2, WI-1.1.13 | Not accepted | As above |
 | `validate_saved_profile_sources` | PRD-1.1-v2, WI-1.1.13 | Not accepted | As above |
-| `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Accepted, not implemented | WI-4.2.4 merges first, then WI-4.2.5, WI-4.2.6 and WI-4.2.7 in order |
+| `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Accepted, not implemented | WI-4.2.5, WI-4.2.6 and WI-4.2.7 merge in order. Their typed-contract prerequisite, WI-4.2.4, is already merged. |
 | `assess_time_series` returning `TimeSeriesAssessment`, with telemetry | PRD-4.3, WI-4.3.2 to WI-4.3.4 | Accepted, not implemented | WI-4.3.2, WI-4.3.3 and WI-4.3.4 merge in order |
 | `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, planned for WI-4.2.5 | Not accepted | PRD-4.2-v2 defines it, WI-4.2.5 is updated to include it, then WI-4.2.5 merges |
 | `TimeSeriesAssessment.validate_for_handoff()` | PRD-4.3, planned for WI-4.3.3 | Not accepted | PRD-4.3 defines it, WI-4.3.3 is updated to include it, then WI-4.3.3 merges |
 
 The PRD / Spec Author owns each contract definition, the Issue Planner creates or updates the work items, the Coding Agent implements them, and a human decides each merge. WI-1.1.12, WI-1.1.13 and WI-2.1.7 have no work-item file at the spec commit. Candidate code and drafts exist on the local branch codex/daily-var-attribution, but unmerged code does not clear a row.
 
+**Stale lifecycle state, not a code blocker:** WI-4.2.4 merged in PR #193 (2134d2a), but its file is still in `work_items/in_progress/`, and WI-4.2.5 still names it as a blocker. PM should correct both.
+
 ### Other blockers
 
 | Blocker | Owner | What clears it |
 | --- | --- | --- |
-| PRD-5.1-v2 is not accepted | Review Agent, then human | Independent review and merge |
+| PRD-5.1-v2 is not on `main` | Human | It passed independent contract review and awaits merge |
+| The PRD points and human decisions below are open | PRD / Spec Author and human | Each one is settled in the PRD |
 | WI-5.1.5 is not implemented on `main` | Coding Agent, Review Agent, then human | WI-5.1.5 merges |
 | The split below is not approved | PM, with the PRD / Spec Author if the PRD's decomposition guidance must change | PM records the decision and has work items with approved IDs created |
+
+### PRD points to settle before this item becomes ready
+
+Raised by the independent contract review. **Owner:** PRD / Spec Author. Line numbers refer to PRD-5.1-v2 at c9c0a5a.
+
+1. **Re-derived fields (line 455, rule 7):** also name `outcome`, `readiness_state` and `readiness_reason_codes` among the fields that must equal the live rules' result.
+2. **When quality is final (lines 336-348):** say that quality is finalised after profile retrieval. The volatility classifications used by `HISTORY_LIMITED` are on the profile, which is retrieved after the first quality check.
+3. **Telemetry (line 461):** settle `walker_version` in the `daily_run_v2` event. The current field list omits it, and a run can use two analytical walkers.
+4. **Time Series version (line 432):** say where `time_series_version` comes from when no walker runs. The manifest requires it in every run.
+5. **Run ID validation (line 256):** require a full match. In Python's `re`, `$` also matches before a trailing newline, so the written pattern can accept an invalid ID.
+
+### Human decisions
+
+1. **Degraded control warning:** may a target whose control result is a degraded warning still receive a caveated interpretation? The current text allows it through `PROCEED_WITH_CAVEAT`, as v1 does for the handoff.
+2. **Time Series outlier with low Quant significance:** should the action stay `REVIEW_MOVE`? The current text says yes, because Time Series classifications do not change the action.
+
+If either answer differs from the current text, the PRD must change before coding.
 
 ## Linked PRD
 
@@ -109,7 +129,7 @@ The often-quoted figure of about 2,050 added lines is the net change to the orch
 
 Known differences from PRD-5.1-v2, to fix when the code is reused:
 
-1. `supersedes_run_id` accepts any nonblank text. A probe run accepted `degraded-prior` and `drun_xyz`. The PRD requires null or `^drun_[0-9a-f]{64}$`, at entry and on reload.
+1. `supersedes_run_id` accepts any nonblank text. A probe run accepted `degraded-prior` and `drun_xyz`. The PRD requires null or a complete run ID, at entry and on reload. Use a full match (see PRD point 5).
 2. A saved result with `orchestrator_version` 9.9.9 reloads if its run ID is recomputed. The PRD fixes the version of this contract at `2.0.0`.
 3. `validated_daily_json()` and the attribution exports must be removed.
 
@@ -180,7 +200,7 @@ Unit, integration and replay tests as allocated above. Every item in the PRD's "
 - Any row in the blocker table is not cleared, or its accepted contract does not meet the PRD's stated need. Return the conflict to the PRD author.
 - A slice needs a private copy of an upstream rule, a change to v1, or a change to shared infrastructure.
 - A slice needs `validated_daily_json()` or attribution code.
-- The split has not been approved.
+- The split has not been approved, or a PRD point or human decision above is still open.
 
 ## Review focus
 
@@ -195,12 +215,12 @@ PM / Coordination Agent for the split and dependency tracking. Coding Agent only
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Fails until PRD-5.1-v2 is accepted.
+1. **Linked contract** - Fails until PRD-5.1-v2 is merged and the listed points are settled.
 2. **Scope clarity** - Scope is explicit, but the item is too large for one PR until the split is approved.
 3. **Dependency clarity** - Fails. Dependencies are listed and unresolved.
 4. **Target location** - Met.
 5. **Acceptance clarity** - Met through the PRD and the slice table.
 6. **Test clarity** - Met at item level. Each approved slice needs its own list.
 7. **Evidence / replay** - Met.
-8. **Decision closure** - The PRD has no open workflow decision. Upstream contract decisions remain open.
+8. **Decision closure** - Fails. Two human decisions, five PRD points and the upstream contracts remain open.
 9. **Shared infra** - Met. Canon and adoption impact are stated.

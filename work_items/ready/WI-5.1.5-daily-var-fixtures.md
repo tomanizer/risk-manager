@@ -2,12 +2,12 @@
 
 ## Status
 
-**READY, NOT YET DISPATCHABLE** - the slice is fully specified. PRD-5.1-v2 (spec commit c9c0a5a) still needs independent review and either a human merge to `main` or explicit human approval to build on the spec branch as a stack. Do not assign this item for coding before one of those is recorded.
+**READY, NOT YET DISPATCHABLE** - PRD-5.1-v2 (spec commit c9c0a5a) passed independent contract review. It awaits a human merge to `main` or explicit human approval to build on the spec branch as a stack. Do not assign this item for coding before one of those is recorded.
 
 ## Blocker
 
 - None in the slice itself.
-- Dispatch gate: acceptance of PRD-5.1-v2. **Owner:** Review Agent for the review, then the human merge or stack decision. If review changes any fixture value, name or digest, return this item to the Issue Planner before coding.
+- Dispatch gate: the human merge or stack decision for PRD-5.1-v2 and its registry sync. **Owner:** Human. If any fixture value, name or digest changes before then, return this item to the Issue Planner before coding.
 
 ## Linked PRD
 
@@ -160,6 +160,8 @@ Unit tests only. Keep the 16 tests from df9e395 and add:
 9. **Matched packs:** the clean and failed packs are equal after replacing `data_version` and the one reconciliation row. `degraded-prior` and `corrected` differ in version and digest.
 10. **Isolation:** the builder still works when both default pack loaders are patched to raise, and its imports stay within the allowed list.
 
+**Compatibility test point, not a dependency:** if a test passes control rows to the pack models as dictionaries, give every row an explicit `reason_codes` key, including an empty list on `PASS` rows. WI-2.1.7 is expected to require it. The builder in df9e395 already sets it on every row.
+
 Degraded and edge cases are covered by `degraded-prior`, `history-gap`, `missing-book`, `blocked` and the unknown-key error.
 
 ## Evidence and replay expectations
@@ -212,7 +214,7 @@ Coding Agent, after the dispatch gate clears. Then an independent Review Agent a
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - PRD-5.1-v2 is linked and marks this item ready. Conditional: the PRD must still pass review and be merged or approved for stacking.
+1. **Linked contract** - PRD-5.1-v2 is linked and marks this item ready. Conditional: it passed independent review and must still be merged or approved for stacking by a human.
 2. **Scope clarity** - Purpose, scope and exclusions are explicit. One outcome: the synthetic packs with documentation and tests.
 3. **Dependency clarity** - Every dependency is done. WI-1.1.12 and WI-2.1.7 are confirmed not needed.
 4. **Target location** - Three exact files. No change under `src/`.
