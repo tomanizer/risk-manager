@@ -2,7 +2,7 @@
 
 ## Status
 
-**READY, conditional on the PRD change.** The contract for this item is the `Numeric fixture rows` section of PRD-1.1-v2, added by spec commit `917dccc`. When this item was written, that commit still needed independent review and a human merge.
+**IN PROGRESS, conditional on the PRD change.** The contract for this item is the `Numeric fixture rows` section of PRD-1.1-v2, added by spec commit `917dccc`. When this item was written, that commit still needed independent review and a human merge.
 
 - Do not merge the implementation before the spec change is on `main`, or ahead of it in the same reviewed stack.
 - If review changes the spec, recheck this item against the new text before assigning it.
