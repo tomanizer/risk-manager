@@ -155,3 +155,42 @@ def test_model_boundaries_reject_nonfinite_evidence():
     history = get_risk_history(row.node_ref, row.measure_type, first.as_of_date, first.as_of_date, fixture_index=index)
     with pytest.raises(ValidationError, match="finite"):
         RiskHistoryPoint.model_validate({**history.points[0].model_dump(), "value": inf})
+
+
+@pytest.mark.parametrize("change", [{"is_degraded": None}, {"is_degraded": 0}, {"value": True}, {"value": nan}, {"status": "MISSING_NODE"}])
+def test_index_rechecks_unsafe_typed_observations(change):
+    pack = RiskSummaryFixturePack.model_validate(_pack())
+    snapshot = pack.snapshots[-1]
+    if "is_degraded" in change:
+        altered = snapshot.model_copy(update=change)
+    else:
+        row = snapshot.rows[0].model_copy(update=change)
+        altered = snapshot.model_copy(update={"rows": (row,)})
+    unsafe = pack.model_copy(update={"snapshots": (*pack.snapshots[:-1], altered)})
+    with pytest.raises(ValueError):
+        unsafe.build_index()
+
+
+@pytest.mark.parametrize("field", ["service_version", "data_version", "snapshot_id"])
+def test_whitespace_pins_are_rejected_in_packs_and_saved_evidence(field):
+    data = _pack()
+    index = RiskSummaryFixturePack.model_validate(data).build_index()
+    snapshot = index.pack.snapshots[-1]
+    row = snapshot.rows[0]
+    summary = get_risk_summary(row.node_ref, row.measure_type, snapshot.as_of_date, fixture_index=index)
+    saved = summary.model_dump()
+    saved[field] = "   "
+    with pytest.raises(ValidationError, match=field):
+        type(summary).model_validate(saved)
+    if field == "snapshot_id":
+        data["snapshots"][-2][field] = "   "
+        history = get_risk_history(row.node_ref, row.measure_type, index.pack.snapshots[0].as_of_date, snapshot.as_of_date, fixture_index=index)
+        saved_history = history.model_dump()
+        saved_history["points"][-2][field] = "   "
+        with pytest.raises(ValidationError, match=field):
+            type(history).model_validate(saved_history)
+    else:
+        data[field] = "   "
+    assert not _schema().is_valid(data)
+    with pytest.raises(ValidationError, match=field):
+        RiskSummaryFixturePack.model_validate(data)

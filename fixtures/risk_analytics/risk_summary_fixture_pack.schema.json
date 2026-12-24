@@ -13,10 +13,12 @@
   "properties": {
     "service_version": {
       "type": "string",
+      "pattern": "\\S",
       "minLength": 1
     },
     "data_version": {
       "type": "string",
+      "pattern": "\\S",
       "minLength": 1
     },
     "calendar": {
@@ -47,6 +49,7 @@
       "properties": {
         "snapshot_id": {
           "type": "string",
+          "pattern": "\\S",
           "minLength": 1
         },
         "as_of_date": {

@@ -25,7 +25,7 @@ class RiskHistoryPoint(BaseModel):
 
     @model_validator(mode="after")
     def validate_snapshot_id(self) -> "RiskHistoryPoint":
-        if not self.snapshot_id:
+        if not self.snapshot_id.strip():
             raise ValueError("snapshot_id must be non-empty")
         return self
 
@@ -48,7 +48,7 @@ class RiskHistorySeries(BaseModel):
     def validate_dates_and_points(self) -> "RiskHistorySeries":
         if self.start_date > self.end_date:
             raise ValueError("start_date must be on or before end_date")
-        if not self.service_version:
+        if not self.service_version.strip():
             raise ValueError("service_version must be non-empty")
         ordered_dates = tuple(point.date for point in self.points)
         if any(ordered_dates[index] > ordered_dates[index + 1] for index in range(len(ordered_dates) - 1)):
