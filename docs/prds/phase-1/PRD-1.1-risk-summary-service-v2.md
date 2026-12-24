@@ -141,6 +141,56 @@ The same logical hierarchy levels may exist in both scopes.
 - v1 does not accept a `currency` input parameter
 - v1 does not perform FX conversion
 
+## Numeric fixture rows
+
+### Row intake
+
+- a populated row represents one finite numeric observation
+- the fixture schema and loader accept only `OK` or `DEGRADED` as a row status
+- a row `value` accepts finite integer and floating-point inputs; it rejects Booleans, strings (including numeric text), null, NaN, infinities, and integers too large for a finite binary64 value
+- invalid rows are rejected before indexing, never dropped, repaired, or marked degraded
+- a missing observation is represented by omitting the row; retrieval owns the missing, partial, and unsupported outcomes
+- the loader is authoritative for finiteness, because JSON Schema `number` cannot express the binary64 range
+
+### Snapshot quality and degraded observations
+
+- a snapshot's `is_degraded` must be a real Boolean in both the fixture schema and the loader; numbers, strings, and null are rejected without coercion
+- a snapshot marked degraded makes each of its points degraded even if the row says `OK`
+- a degraded observation and its status stay in dated history but are excluded from rolling and volatility statistics
+- affected current, comparison, and history results keep the existing degraded status and dated reasons, including a defective comparison on a clean current day
+
+### Replay identifiers
+
+`snapshot_id`, `data_version`, and `service_version` must be strings containing at least one non-whitespace character. An invalid identifier is rejected, not trimmed or defaulted. The rule applies wherever the field exists:
+
+| Surface | Fields |
+| --- | --- |
+| fixture schema and loader | `service_version` and `data_version` on the pack, `snapshot_id` on each snapshot |
+| `RiskHistoryPoint` | `snapshot_id` |
+| `RiskHistorySeries` | `service_version` |
+| `RiskSummary`, `RiskDelta`, `RiskChangeProfile` | `snapshot_id`, `data_version`, `service_version` |
+
+### Index construction
+
+- building a `FixtureIndex` revalidates the complete pack under the rules above, including nested typed snapshots and rows altered through unchecked model copies
+- construction fails before any lookup is possible, and a successful index uses the revalidated pack
+- `FixtureIndex` is the recheck boundary for source observations; output models are not required to revalidate nested objects that are already typed
+
+### Returned numbers
+
+- every populated current, prior, delta, rolling-statistic, and history value must be finite
+- a non-finite returned field, or a sample standard deviation that overflows (including the short-window deviation behind `volatility_change_flag`), raises an error before anything is returned or serialized
+- an overflow is never replaced with null or an invented bound; for example, a prior of `1e-308` and a current value of `120` have no finite binary64 percentage change, so the result is rejected
+- intermediate classification ratios may overflow when all returned values are finite; the existing volatility bands still apply
+- a zero prior remains valid: `delta_abs` keeps its signed change and `delta_pct` is null
+- strict numeric input types apply to fixture-row `value` and `RiskHistoryPoint.value` only; for numeric fields on `RiskSummary`, `RiskDelta`, and `RiskChangeProfile`, v1 requires finiteness but does not require rejection of Booleans or numeric strings
+
+### Validation error channel
+
+- failures of the rules in this section raise `ValueError`; Pydantic's `ValidationError` is a subclass and satisfies this contract
+- they are not returned as a `ServiceError` or `RequestValidationFailure`, encoded as a canonical status, or converted to a degraded result
+- they are distinct from request validation: the request may be valid while the source pack or a computed result is not
+
 ## Inputs
 
 ### Required inputs for as-of-date retrieval
@@ -221,6 +271,8 @@ Fields:
 - `generated_at`
 
 ### Secondary output: `RiskHistoryPoint`
+
+Each point carries a finite observation with status `OK` or `DEGRADED` only, enforced in the point model itself. `value` follows the same strict numeric validation as fixture rows. Missing dates appear as gaps and are described on the enclosing series.
 
 Fields:
 
@@ -411,6 +463,7 @@ Rules:
 - `status_reasons` carries secondary detail and supporting diagnostics
 - this vocabulary is shared across object-returning outcomes and typed service-error outcomes; it does not imply that every status is representable inside every returned object
 - typed request validation failures sit outside returned-object status encoding and must not fabricate `RiskDelta`, `RiskSummary`, or `RiskChangeProfile` objects
+- source-pack and returned-number validation failures defined in `Numeric fixture rows` also sit outside returned-object status encoding and raise `ValueError`; an invalid pack yields no index, so no canonical status is evaluated against it, and a non-finite result is raised in place of the in-object status it would otherwise have carried
 - this PRD governs which canonical outcome category applies; it does not redesign the repository's shared typed service-error or request-validation envelope
 - for `get_risk_delta`, `get_risk_summary`, and `get_risk_change_profile`, a typed object is returned only when a current scoped point exists and the required current-value plus replay/version fields can be populated honestly
 - for `get_risk_delta` in v1, reachable in-object statuses are `OK`, `DEGRADED`, and `MISSING_COMPARE`
@@ -574,6 +627,20 @@ Result:
 - typed request validation failure
 - no `RiskHistorySeries` is returned
 
+### Case: invalid source pack
+
+Result:
+
+- `ValueError` when the pack is loaded or the `FixtureIndex` is built
+- no lookup, output object, or `ServiceError` is produced
+
+### Case: non-finite returned number
+
+Result:
+
+- `ValueError` from the operation whose returned field or sample standard deviation is not finite
+- no `RiskDelta`, `RiskSummary`, `RiskChangeProfile`, or `ServiceError` is returned
+
 ### Case: current point missing
 
 Result:
@@ -678,6 +745,7 @@ Result:
 - v1 does not allow runtime overrides for volatility thresholds, window lengths, anchor semantics, inclusivity, or minimum-history rules
 - for v1, the effective volatility-policy version is carried by `service_version`
 - any change to volatility bands, window lengths, business-day basis, anchor semantics, inclusivity, or minimum-history rules requires a `service_version` bump and replay-fixture refresh
+- the validation in `Numeric fixture rows` does not require a `service_version` bump or replay-fixture refresh: it changes no calculation rule, and every input accepted under it yields unchanged results
 - ADR-003 application for this v1 service slice is approved as follows: each output contract retains the replay/version metadata explicitly defined in its field list, but the service must not invent module-local evidence or trace fields
 - explicit typed evidence-reference and trace-context fields are deferred until a dedicated shared-contract slice defines the canonical repo-wide objects for them
 - until then, replayability and auditability for this service are satisfied by pinned request context in replay fixtures and replay test artifacts, plus the replay/version metadata already defined on each output contract
@@ -742,6 +810,7 @@ Result:
 - no consumer needs to infer missingness from absent keys
 - `NodeRef` includes explicit scope semantics
 - first-order and second-order change outputs are distinct and typed
+- source observations, snapshot quality flags, replay identifiers, and returned numbers conform to `Numeric fixture rows`
 
 ### Architecture
 
@@ -772,6 +841,12 @@ Result:
 - unsupported measure
 - missing snapshot
 - missing node
+- each row and `RiskHistoryPoint` status other than `OK` or `DEGRADED`
+- non-finite, Boolean, string, and null values for fixture rows and `RiskHistoryPoint.value`
+- non-Boolean `is_degraded` in the schema and loader
+- whitespace-only replay identifiers on every surface listed in `Replay identifiers`
+- `FixtureIndex` construction from a typed pack containing an unchecked invalid nested copy
+- overflowing `delta_abs`, `delta_pct`, and sample standard deviation, each raising rather than returning null
 
 ### Edge
 
@@ -779,6 +854,8 @@ Result:
 - prior value is negative (percentage denominator uses `abs(previous_value)`)
 - sparse history in requested range
 - degraded snapshot rows
+- degraded row or snapshot in each of the current, comparison, and history positions
+- finite integer and floating-point `RiskHistoryPoint.value` inputs
 - explicit `lookback_window` overriding the default
 
 ### Replay cases
@@ -817,6 +894,7 @@ For v1, the governed slices cover:
 - first-order core retrieval
 - rolling statistics and replay
 - business-day resolution
+- risk observation validation
 
 ## Decisions taken for v1
 
