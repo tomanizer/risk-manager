@@ -19,7 +19,7 @@ class RiskHistoryPoint(BaseModel):
     node_ref: NodeRef
     measure_type: MeasureType
     date: date
-    value: float
+    value: float = Field(strict=True)
     snapshot_id: str
     status: Literal[SummaryStatus.OK, SummaryStatus.DEGRADED]
 

@@ -52,6 +52,17 @@ def test_service_outcomes_cannot_be_stored_as_numeric_observations(status):
 def test_values_must_be_finite_numbers(bad_value):
     data = _pack()
     data["snapshots"][0]["rows"][0]["value"] = bad_value
+    snapshot = data["snapshots"][0]
+    row = snapshot["rows"][0]
+    with pytest.raises(ValidationError, match="value"):
+        RiskHistoryPoint(
+            node_ref=row["node_ref"],
+            measure_type=row["measure_type"],
+            value=bad_value,
+            date=snapshot["as_of_date"],
+            snapshot_id=snapshot["snapshot_id"],
+            status="OK",
+        )
     # JSON itself has no non-finite numbers. Also reject them from permissive decoders.
     if not isinstance(bad_value, float):
         assert not _schema().is_valid(data)
