@@ -2,7 +2,7 @@
 
 # Module 1 Dashboard: End-to-End VaR Workflow
 
-_Last updated: 2026-04-20_  
+_Last updated: 2026-12-24_  
 _Source of truth: `docs/registry/current_state_registry.yaml`_  
 _Owner: PM / Coordination Agent_
 
@@ -27,7 +27,7 @@ Deliver a replayable, deterministic, explainable daily VaR investigation workflo
 - Current MVP blockers:
   - Quant Walker v2 interpretive implementation (PRD-4.2-v2; WI-4.2.4–4.2.7) is not yet on main.
   - Time Series Walker v1 implementation (PRD-4.3; WI-4.3.1–WI-4.3.4) is not yet on main.
-  - Daily Risk Investigation Orchestrator v2 multi-walker routing is missing.
+  - Daily Risk Investigation Orchestrator v2 implementation (PRD-5.1-v2; WI-5.1.5–5.1.6) is not yet on main.
 
 ## Journey Status
 
@@ -49,7 +49,7 @@ Deliver a replayable, deterministic, explainable daily VaR investigation workflo
 | Data Controller Walker | walker | `implemented` | assess_integrity delegate<br>walker telemetry | none | none | `no` | none | Keep stable unless downstream consumers require richer walker-owned output. |
 | Quant Walker | walker | `delegate_only` | summarize_change delegate over get_risk_change_profile | interpretive quantitative walker output | none | `no` | PRD-4.2-v2 is merged; remaining gap is implementation per WI-4.2.4–4.2.7. | Deliver WI-4.2.4–4.2.7 (typed contracts, inference, telemetry, replay tests) per PRD-4.2-v2. |
 | Time Series Walker | walker | `not_started` | none | full time-series interpretation capability | none | `no` | PRD-4.3 is the v1 contract; implementation (WI-4.3.1–WI-4.3.4) is not yet on main. | Deliver WI-4.3.1–WI-4.3.4 per PRD-4.3. |
-| Daily Risk Investigation | orchestrator | `partial` | bounded single-walker daily run<br>target selection<br>challenge gate<br>typed handoff<br>shared telemetry | multi-walker routing<br>multi-walker synthesis<br>governance-ready downstream path | none | `yes` | PRD-5.1 intentionally excludes quant/time-series routing and richer orchestration behavior required for Module 1 MVP. | Author PRD-5.1-v2 for multi-walker orchestration. |
+| Daily Risk Investigation | orchestrator | `partial` | bounded single-walker daily run<br>target selection<br>challenge gate<br>typed handoff<br>shared telemetry | multi-walker routing<br>multi-walker synthesis<br>governance-ready downstream path | none | `no` | PRD-5.1-v2 is the multi-walker contract. Only the v1 control-gate flow is implemented; WI-5.1.5 and WI-5.1.6 are not yet on main. | Deliver WI-5.1.5 (synthetic daily VaR packs) per PRD-5.1-v2. WI-5.1.6 is blocked on upstream contracts. |
 | Governance / Reporting Walker | walker | `not_started` | none | none | PRD-TBD-Governance-Reporting-Walker-v1 | `yes` | Post-MVP (PM decision 2026-04-19). Typed DailyRunResult handoff is sufficient for MVP. Governance Walker input types depend on Quant Walker v2 and Time Series Walker v1 typed outputs; both are specified (PRD-4.2-v2, PRD-4.3) but interpretive implementations are not yet on main. | Post-MVP (near-term) — author Governance / Reporting Walker v1 PRD once interpretive outputs from Quant (WI-4.2.4–4.2.7) and Time Series (WI-4.3.x) are available for handoff design. |
 | Production integration | cross-cutting | `not_started` | none | none | PRD-TBD-Module-1-Production-Integration | `yes` | Post-MVP (PM decision 2026-04-19). MVP is fixture-backed and operator-invoked. Live-data integration and database persistence are a near-term post-MVP priority. | Post-MVP — author production integration PRD after Module 1 analytical interpretation layer is contracted (Quant Walker v2 per PRD-4.2-v2; Time Series Walker v1 per PRD-4.3). |
 
@@ -59,7 +59,7 @@ The following items are still required to declare Module 1 MVP complete:
 
 - Quant Walker v2 interpretive implementation (PRD-4.2-v2; WI-4.2.4–4.2.7) is not yet on main.
 - Time Series Walker v1 implementation (PRD-4.3; WI-4.3.1–WI-4.3.4) is not yet on main.
-- Daily Risk Investigation Orchestrator v2 multi-walker routing is missing.
+- Daily Risk Investigation Orchestrator v2 implementation (PRD-5.1-v2; WI-5.1.5–5.1.6) is not yet on main.
 
 The following items are explicitly not required for Module 1 MVP:
 
@@ -79,7 +79,7 @@ The following items are explicitly not required for Module 1 MVP:
 | Data Controller Walker | PRD-4.1 | `active` | none | none | v1 delegate is sufficient for the current trust-gate role. |
 | Quant Walker | PRD-4.2-v2 | `active` | PRD-4.2 | none | v2 defines interpretive QuantInterpretation output; v1 is archived. Module 1 MVP still needs the WI-4.2.4–4.2.7 implementation on main. |
 | Time Series Walker | PRD-4.3 | `active` | none | none | v1 contract is PRD-4.3; implementation (WI-4.3.x) is outstanding on main. |
-| Daily Risk Investigation Orchestrator | PRD-5.1 | `active` | none | PRD-5.1-v2 | Current orchestrator is bounded to a single-walker flow. |
+| Daily Risk Investigation Orchestrator | PRD-5.1-v2 | `active` | PRD-5.1 | none | v2 defines the multi-walker investigation; v1 is archived and still governs the implemented start_daily_run flow. The v2 implementation (WI-5.1.5–5.1.6) is outstanding on main. |
 | Governance / Reporting Walker | none | `missing` | none | PRD-TBD-Governance-Reporting-Walker-v1 | Post-MVP (near-term). Typed handoff sufficient for MVP per PM decision 2026-04-19; PRD to be authored after interpretive outputs exist on main (PRD-4.2-v2 Quant, PRD-4.3 Time Series). |
 
 ## In Progress
@@ -88,10 +88,10 @@ None recorded.
 
 ## Next Recommended Slices
 
-1. Deliver WI-5.1.4 (replay determinism tests) — Coding Agent, no blockers.
+1. Deliver WI-5.1.5 (synthetic daily VaR packs) per PRD-5.1-v2 — Coding Agent, once PRD-5.1-v2 is merged or approved for stacking.
 2. Deliver WI-4.2.4–4.2.7 (Quant Walker v2 implementation per PRD-4.2-v2) — Coding Agent / Issue Planner.
 3. Deliver WI-4.3.1–WI-4.3.4 per PRD-4.3 (Time Series Walker v1) — Coding Agent / Issue Planner.
-4. Author PRD-5.1-v2 for multi-walker orchestration — PRD / Spec Author (after Quant Walker v2 typed output is contracted per PRD-4.2-v2).
+4. Deliver WI-5.1.6 (multi-walker daily run) per PRD-5.1-v2 — blocked on WI-5.1.5 and the upstream contracts listed in the PRD.
 5. [Post-MVP] Author Governance / Reporting Walker v1 PRD after interpretive implementations land (PRD-4.2-v2 Quant, PRD-4.3 Time Series).
 6. [Post-MVP near-term priority] Author production integration PRD for live-data and database persistence.
 
@@ -137,3 +137,4 @@ None — all open questions have been closed.
 - 2026-04-19: PM decision DECISION-MVP-02 — typed handoff sufficient for MVP; Governance Walker deferred to near-term post-MVP.
 - 2026-04-20: Quant Walker lineage — active PRD PRD-4.2-v2 (supersedes PRD-4.2); MVP blockers and slices updated for merged contract vs implementation gap.
 - 2026-04-20: Time Series Walker v1 contract recorded as PRD-4.3; registry lineage replaces PRD-TBD-Time-Series-Walker-v1; dashboard regenerated.
+- 2026-12-24: Daily orchestrator lineage — active PRD PRD-5.1-v2 (supersedes PRD-5.1); next slice is WI-5.1.5. No v2 implementation is on main.
