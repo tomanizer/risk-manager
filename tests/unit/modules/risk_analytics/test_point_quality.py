@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import json
 from math import inf, nan
+from sys import float_info
 
 import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
 from src.modules.risk_analytics import get_risk_change_profile, get_risk_delta, get_risk_history, get_risk_summary
-from src.modules.risk_analytics.contracts import SummaryStatus
+from src.modules.risk_analytics.contracts import RiskHistoryPoint, RiskSummary, SummaryStatus
 from src.modules.risk_analytics.fixtures import RiskSummaryFixturePack, resolve_default_fixture_path
 
 
@@ -85,3 +86,41 @@ def test_status_is_consistent_from_intake_to_profile(position, source):
             reason = ("COMPARE_POINT_DEGRADED:" if position == 1 else "CURRENT_POINT_DEGRADED:") + day
             assert reason in profile.status_reasons and reason in delta.status_reasons
     assert profile == get_risk_change_profile(*scope, anchor.as_of_date, **pins)
+
+
+@pytest.mark.parametrize("operation", [get_risk_summary, get_risk_delta, get_risk_change_profile])
+@pytest.mark.parametrize(("prior", "current", "field"), [(1e-308, 120, "delta_pct"), (-1e308, 1e308, "delta_abs")])
+def test_overflow_cannot_replay_as_a_missing_delta(operation, prior, current, field):
+    data = _pack()
+    data["snapshots"][0]["rows"][0]["value"] = prior
+    data["snapshots"][1]["rows"][0]["value"] = current
+    index = RiskSummaryFixturePack.model_validate(data).build_index()
+    anchor = index.pack.snapshots[1]
+    row = anchor.rows[0]
+    with pytest.raises(ValidationError, match=field):
+        operation(row.node_ref, row.measure_type, anchor.as_of_date, snapshot_id=anchor.snapshot_id, fixture_index=index)
+
+
+@pytest.mark.parametrize("operation", [get_risk_summary, get_risk_change_profile])
+def test_sample_deviation_overflow_is_a_validation_failure(operation):
+    data = _pack()
+    data["snapshots"][0]["rows"][0]["value"] = -float_info.max
+    data["snapshots"][1]["rows"][0]["value"] = float_info.max
+    index = RiskSummaryFixturePack.model_validate(data).build_index()
+    anchor = index.pack.snapshots[1]
+    row = anchor.rows[0]
+    with pytest.raises(ValueError, match="standard deviation"):
+        operation(row.node_ref, row.measure_type, anchor.as_of_date, snapshot_id=anchor.snapshot_id, fixture_index=index)
+
+
+def test_model_boundaries_reject_nonfinite_evidence():
+    index = RiskSummaryFixturePack.model_validate(_pack()).build_index()
+    first = index.pack.snapshots[0]
+    row = first.rows[0]
+    summary = get_risk_summary(row.node_ref, row.measure_type, first.as_of_date, fixture_index=index)
+    for field in ("current_value", "rolling_std", "rolling_mean", "rolling_min", "rolling_max"):
+        with pytest.raises(ValidationError, match=field):
+            RiskSummary.model_validate({**summary.model_dump(), field: nan})
+    history = get_risk_history(row.node_ref, row.measure_type, first.as_of_date, first.as_of_date, fixture_index=index)
+    with pytest.raises(ValidationError, match="finite"):
+        RiskHistoryPoint.model_validate({**history.points[0].model_dump(), "value": inf})

@@ -13,7 +13,7 @@ from .node_ref import NodeRef
 class RiskHistoryPoint(BaseModel):
     """Single dated risk history point."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     node_ref: NodeRef
     measure_type: MeasureType

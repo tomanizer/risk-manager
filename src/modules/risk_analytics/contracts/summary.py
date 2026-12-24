@@ -34,7 +34,7 @@ _FLOAT_ADAPTER = TypeAdapter(float)
 
 
 class _RiskContractBase(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     node_ref: NodeRef
     node_level: NodeLevel | None = None
