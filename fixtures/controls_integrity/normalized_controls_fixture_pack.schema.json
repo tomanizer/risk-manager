@@ -14,14 +14,17 @@
   "properties": {
     "service_version": {
       "type": "string",
+      "pattern": "\\S",
       "minLength": 1
     },
     "data_version": {
       "type": "string",
+      "pattern": "\\S",
       "minLength": 1
     },
     "calendar_basis": {
       "type": "string",
+      "pattern": "\\S",
       "minLength": 1,
       "description": "Pinned calendar / business-day context for FRESHNESS and PUBLICATION_READINESS (ADR-004)."
     },
@@ -53,6 +56,7 @@
       "properties": {
         "snapshot_id": {
           "type": "string",
+          "pattern": "\\S",
           "minLength": 1
         },
         "as_of_date": {
@@ -125,6 +129,7 @@
         },
         "snapshot_id": {
           "type": "string",
+          "pattern": "\\S",
           "minLength": 1
         },
         "check_type": {

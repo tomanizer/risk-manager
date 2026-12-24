@@ -62,7 +62,7 @@ class ControlsIntegrityFixtureSnapshot(BaseModel):
 
     @model_validator(mode="after")
     def validate_snapshot(self) -> ControlsIntegrityFixtureSnapshot:
-        if not self.snapshot_id:
+        if not self.snapshot_id.strip():
             raise ValueError("snapshot_id must be non-empty")
         for row in self.rows:
             if row.snapshot_id != self.snapshot_id:
@@ -130,6 +130,12 @@ class ControlsIntegrityFixtureIndex:
     """Deterministic, replay-stable indexes over normalized control fixture rows."""
 
     def __init__(self, pack: ControlsIntegrityFixturePack) -> None:
+        # A typed copy can bypass row validation. Check the entire normalized
+        # source before a lookup can turn an invalid check into a pass.
+        checked = ControlsIntegrityFixturePack.model_validate(pack.model_dump(warnings="error"), strict=True)
+        if checked != pack:
+            raise ValueError("control pack changes under validation")
+        pack = checked
         self.pack = pack
         self.snapshots_by_id: dict[str, ControlsIntegrityFixtureSnapshot] = {s.snapshot_id: s for s in pack.snapshots}
         self.snapshots_by_date: dict[date, ControlsIntegrityFixtureSnapshot] = {s.as_of_date: s for s in pack.snapshots}

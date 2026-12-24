@@ -123,3 +123,26 @@ def test_degraded_failure_keeps_source_evidence_and_both_reasons(controls):
     check = next(c for c in run.target_results[0].assessment.check_results if c.check_type == record.check_type)
     assert check.evidence_refs == record.evidence_refs
     assert check.reason_codes == run.handoff[0].blocking_reason_codes
+
+
+@pytest.mark.parametrize("change", [{"is_row_degraded": None}, {"is_row_degraded": 0}, {"is_row_degraded": "false"}, {"reason_codes": ()}])
+def test_index_rechecks_unsafe_typed_control_records(controls, change):
+    data, _, _ = controls
+    pack = ControlsIntegrityFixturePack.model_validate(data)
+    snapshot = pack.snapshots[0]
+    rows = tuple(row.model_copy(update=change) if row.check_state == "FAIL" else row for row in snapshot.rows)
+    unsafe = pack.model_copy(update={"snapshots": (snapshot.model_copy(update={"rows": rows}),)})
+    with pytest.raises(ValueError):
+        unsafe.build_index()
+
+
+@pytest.mark.parametrize("field", ["data_version", "service_version", "calendar_basis", "snapshot_id"])
+def test_control_pack_pins_cannot_be_blank(controls, field):
+    data, _, validator = controls
+    if field == "snapshot_id":
+        data["snapshots"][0].update(snapshot_id="   ", rows=[])
+    else:
+        data[field] = "   "
+    assert not validator.is_valid(data)
+    with pytest.raises(ValidationError, match=field):
+        ControlsIntegrityFixturePack.model_validate(data)
