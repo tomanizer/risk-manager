@@ -21,7 +21,8 @@ def _validate_check_state_reason_evidence(
     """Enforce check_state ↔ reason_codes ↔ evidence_refs invariants.
 
     Matches ``ControlCheckResult.validate_result`` semantics: ``PASS`` has empty
-    ``reason_codes`` and ``evidence_refs``; ``WARN``/``FAIL`` require at least one
+    ``reason_codes`` and ``evidence_refs``. Every other state needs a reason.
+    ``WARN``/``FAIL`` require at least one
     evidence ref unless ``EVIDENCE_REF_MISSING`` is present; ``UNKNOWN`` may use
     empty evidence only when ``CHECK_RESULT_MISSING`` or ``EVIDENCE_REF_MISSING``
     is present in ``reason_codes``.
@@ -34,6 +35,9 @@ def _validate_check_state_reason_evidence(
         if evidence_refs:
             raise ValueError("evidence_refs must be empty when check_state is PASS")
         return
+
+    if not reason_codes:
+        raise ValueError(f"reason_codes must contain at least one reason when check_state is {state}")
 
     if state in (CheckState.WARN, CheckState.FAIL):
         if not evidence_refs and ReasonCode.EVIDENCE_REF_MISSING not in reason_codes:

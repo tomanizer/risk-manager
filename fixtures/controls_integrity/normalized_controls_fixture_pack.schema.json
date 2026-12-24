@@ -176,6 +176,29 @@
         "is_row_degraded": {
           "type": "boolean"
         }
+      },
+      "if": {
+        "properties": { "check_state": { "const": "PASS" } }
+      },
+      "then": {
+        "properties": {
+          "is_row_degraded": { "const": false },
+          "reason_codes": { "maxItems": 0 },
+          "evidence_refs": { "maxItems": 0 }
+        }
+      },
+      "else": {
+        "properties": { "reason_codes": { "minItems": 1 } },
+        "anyOf": [
+          { "properties": { "evidence_refs": { "minItems": 1 } } },
+          { "properties": { "reason_codes": { "contains": { "const": "EVIDENCE_REF_MISSING" } } } },
+          {
+            "properties": {
+              "check_state": { "const": "UNKNOWN" },
+              "reason_codes": { "contains": { "const": "CHECK_RESULT_MISSING" } }
+            }
+          }
+        ]
       }
     },
     "NodeRef": {
