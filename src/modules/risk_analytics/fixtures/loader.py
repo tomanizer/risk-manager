@@ -48,7 +48,7 @@ class FixtureRow(BaseModel):
 class FixtureSnapshot(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    snapshot_id: str
+    snapshot_id: str = Field(strict=True)
     as_of_date: date
     is_degraded: bool = Field(strict=True)
     rows: tuple[FixtureRow, ...] = Field(default_factory=tuple)
@@ -63,8 +63,8 @@ class FixtureSnapshot(BaseModel):
 class RiskSummaryFixturePack(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    service_version: str
-    data_version: str
+    service_version: str = Field(strict=True)
+    data_version: str = Field(strict=True)
     calendar: tuple[date, ...]
     snapshots: tuple[FixtureSnapshot, ...]
 

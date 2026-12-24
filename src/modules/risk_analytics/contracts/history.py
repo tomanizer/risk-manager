@@ -20,7 +20,7 @@ class RiskHistoryPoint(BaseModel):
     measure_type: MeasureType
     date: date
     value: float = Field(strict=True)
-    snapshot_id: str
+    snapshot_id: str = Field(strict=True)
     status: Literal[SummaryStatus.OK, SummaryStatus.DEGRADED]
 
     @model_validator(mode="after")
@@ -42,7 +42,7 @@ class RiskHistorySeries(BaseModel):
     points: tuple[RiskHistoryPoint, ...] = Field(default_factory=tuple)
     status: SummaryStatus
     status_reasons: tuple[str, ...] = Field(default_factory=tuple)
-    service_version: str
+    service_version: str = Field(strict=True)
 
     @model_validator(mode="after")
     def validate_dates_and_points(self) -> "RiskHistorySeries":
