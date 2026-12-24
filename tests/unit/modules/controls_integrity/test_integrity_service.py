@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 from datetime import date
+from unittest.mock import patch
 
 import pytest
 
 from src.modules.controls_integrity import (
     REQUIRED_CHECK_ORDER,
     get_integrity_assessment,
+    validate_assessment,
 )
 from src.modules.controls_integrity.contracts import (
     AssessmentStatus,
@@ -386,6 +388,60 @@ def test_check_results_stable_ordering(risk_index, controls_index) -> None:
     )
     assert not isinstance(out, ServiceError)
     assert [c.check_type for c in out.check_results] == list(REQUIRED_CHECK_ORDER)
+
+
+@pytest.mark.parametrize("node, day", [(firm_grp(), D_02), *((division_toh(), d) for d in (D_05, D_06, D_08, D_09))])
+def test_validate_real_checks_without_retrieving_or_emitting_again(node, day, controls_index):
+    result = get_integrity_assessment(node, MeasureType.VAR_1D_99, day, controls_fixture_index=controls_index)
+    assert isinstance(result, IntegrityAssessment)
+    with (
+        patch("src.modules.controls_integrity.service.emit_operation") as emit,
+        patch("src.modules.controls_integrity.service._default_controls_fixture_index") as default,
+    ):
+        validate_assessment(result)
+        validate_assessment(result, controls_fixture_index=controls_index)
+    emit.assert_not_called()
+    default.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("day", "changes"),
+    [
+        (D_06, {"trust_state": TrustState.TRUSTED}),
+        (D_06, {"false_signal_risk": FalseSignalRisk.LOW}),
+        (D_06, {"blocking_reason_codes": ()}),
+        (D_05, {"cautionary_reason_codes": ()}),
+        (D_05, {"assessment_status": AssessmentStatus.DEGRADED}),
+        (D_08, {"assessment_status": AssessmentStatus.OK}),
+    ],
+)
+def test_saved_control_claims_must_agree_with_checks(day, changes, controls_index):
+    result = get_integrity_assessment(division_toh(), MeasureType.VAR_1D_99, day, controls_fixture_index=controls_index)
+    revised = IntegrityAssessment.model_validate({**result.model_dump(), **changes})
+    for index in (None, controls_index):
+        with pytest.raises(ValueError, match="control assessment"):
+            validate_assessment(revised, controls_fixture_index=index)
+
+
+def test_check_evidence_dates_and_live_source_identity(controls_index):
+    result = get_integrity_assessment(division_toh(), MeasureType.VAR_1D_99, D_06, controls_fixture_index=controls_index)
+    data = result.model_dump()
+    ref = data["check_results"][3]["evidence_refs"][0]
+    ref["evidence_id"] = "alternative"
+    changed = IntegrityAssessment.model_validate(data)
+    validate_assessment(changed)
+    with pytest.raises(ValueError, match="pinned records"):
+        validate_assessment(changed, controls_fixture_index=controls_index)
+    ref["source_as_of_date"] = D_09
+    with pytest.raises(ValueError, match="dated after"):
+        validate_assessment(IntegrityAssessment.model_validate(data))
+
+
+def test_pinned_row_flag_and_version_are_checked(controls_index):
+    result = get_integrity_assessment(division_toh(), MeasureType.VAR_1D_99, D_09, controls_fixture_index=controls_index)
+    for changes in ({"assessment_status": AssessmentStatus.OK}, {"data_version": "other"}, {"service_version": "other"}, {"snapshot_id": "other"}):
+        with pytest.raises(ValueError, match="pinned"):
+            validate_assessment(result.model_copy(update=changes), controls_fixture_index=controls_index)
 
 
 def test_exported_from_package() -> None:

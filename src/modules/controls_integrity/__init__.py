@@ -25,7 +25,7 @@ from .fixtures import (
     load_controls_integrity_fixture_pack,
     resolve_default_controls_integrity_fixture_path,
 )
-from .service import get_integrity_assessment
+from .service import get_integrity_assessment, validate_assessment
 
 __all__ = [
     "AssessmentStatus",
@@ -38,6 +38,7 @@ __all__ = [
     "EvidenceRef",
     "FalseSignalRisk",
     "get_integrity_assessment",
+    "validate_assessment",
     "IntegrityAssessment",
     "NormalizedControlRecord",
     "ReasonCode",
