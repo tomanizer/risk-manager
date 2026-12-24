@@ -10,10 +10,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from .enums import CheckState, ReasonCode
+from .enums import CheckState, CheckType, ReasonCode
 
 
 def _validate_check_state_reason_evidence(
+    check_type: CheckType,
     check_state: CheckState,
     reason_codes: tuple[ReasonCode, ...],
     evidence_refs: tuple[Any, ...],
@@ -38,6 +39,14 @@ def _validate_check_state_reason_evidence(
 
     if not reason_codes:
         raise ValueError(f"reason_codes must contain at least one reason when check_state is {state}")
+
+    for code in reason_codes:
+        if code in (ReasonCode.EVIDENCE_REF_MISSING, ReasonCode.CONTROL_ROW_DEGRADED):
+            continue
+        if state == CheckState.UNKNOWN and code == ReasonCode.CHECK_RESULT_MISSING:
+            continue
+        if code.value != f"{check_type.value}_{state.value}":
+            raise ValueError(f"reason_codes contains {code} inconsistent with {check_type} {state}")
 
     if state in (CheckState.WARN, CheckState.FAIL):
         if not evidence_refs and ReasonCode.EVIDENCE_REF_MISSING not in reason_codes:

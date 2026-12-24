@@ -100,7 +100,7 @@ class NormalizedControlRecord(BaseModel):
             raise ValueError("snapshot_id must be non-empty")
         if self.is_row_degraded and self.check_state == CheckState.PASS:
             raise ValueError("is_row_degraded must be false when check_state is PASS")
-        _validate_check_state_reason_evidence(self.check_state, self.reason_codes, self.evidence_refs)
+        _validate_check_state_reason_evidence(self.check_type, self.check_state, self.reason_codes, self.evidence_refs)
         return self
 
 
@@ -133,7 +133,7 @@ class ControlCheckResult(BaseModel):
 
     @model_validator(mode="after")
     def validate_result(self) -> "ControlCheckResult":
-        _validate_check_state_reason_evidence(self.check_state, self.reason_codes, self.evidence_refs)
+        _validate_check_state_reason_evidence(self.check_type, self.check_state, self.reason_codes, self.evidence_refs)
         return self
 
 

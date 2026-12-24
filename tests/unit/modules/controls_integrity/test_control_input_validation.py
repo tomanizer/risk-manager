@@ -60,8 +60,29 @@ def test_missing_evidence_exceptions_are_explicit(controls, state, reason):
     if allowed:
         ControlsIntegrityFixturePack.model_validate(data)
     else:
-        with pytest.raises(ValidationError, match="evidence_refs"):
+        with pytest.raises(ValidationError, match="reason_codes" if reason == "CHECK_RESULT_MISSING" else "evidence_refs"):
             ControlsIntegrityFixturePack.model_validate(data)
+
+
+@pytest.mark.parametrize(
+    ("state", "codes"),
+    [
+        ("WARN", ["RECONCILIATION_FAIL"]),
+        ("FAIL", ["RECONCILIATION_WARN"]),
+        ("FAIL", ["LINEAGE_FAIL"]),
+        ("FAIL", ["RECONCILIATION_FAIL", "FRESHNESS_WARN"]),
+        ("WARN", ["CHECK_RESULT_MISSING"]),
+        ("UNKNOWN", ["RECONCILIATION_FAIL"]),
+    ],
+)
+def test_check_and_severity_must_match_every_reason(controls, state, codes):
+    data, row, validator = controls
+    row.update(check_state=state, reason_codes=codes)
+    assert not validator.is_valid(data)
+    with pytest.raises(ValidationError, match="inconsistent"):
+        ControlsIntegrityFixturePack.model_validate(data)
+    with pytest.raises(ValidationError, match="inconsistent"):
+        ControlCheckResult.model_validate({k: row[k] for k in ("check_type", "check_state", "reason_codes", "evidence_refs")})
 
 
 def test_degraded_failure_keeps_source_evidence_and_both_reasons(controls):
