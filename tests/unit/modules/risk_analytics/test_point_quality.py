@@ -70,6 +70,15 @@ def test_values_must_be_finite_numbers(bad_value):
         RiskSummaryFixturePack.model_validate(data)
 
 
+@pytest.mark.parametrize("flag", [0, 1, "0", "false", "true", None])
+def test_snapshot_quality_requires_a_boolean(flag):
+    data = _pack()
+    data["snapshots"][-1]["is_degraded"] = flag
+    assert not _schema().is_valid(data)
+    with pytest.raises(ValidationError, match="is_degraded"):
+        RiskSummaryFixturePack.model_validate(data)
+
+
 @pytest.mark.parametrize("position", [0, 1, 2], ids=["history", "comparison", "current"])
 @pytest.mark.parametrize("source", ["clean", "row", "snapshot"])
 def test_status_is_consistent_from_intake_to_profile(position, source):

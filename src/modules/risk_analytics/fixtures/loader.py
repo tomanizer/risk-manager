@@ -50,7 +50,7 @@ class FixtureSnapshot(BaseModel):
 
     snapshot_id: str
     as_of_date: date
-    is_degraded: bool
+    is_degraded: bool = Field(strict=True)
     rows: tuple[FixtureRow, ...] = Field(default_factory=tuple)
 
     @model_validator(mode="after")
