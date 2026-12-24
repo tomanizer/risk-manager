@@ -10,7 +10,7 @@
 
 ## Linked PRD
 
-docs/prds/phase-2/PRD-5.1-daily-risk-investigation-orchestrator-v1.md
+docs/prds/phase-2/archive/PRD-5.1-daily-risk-investigation-orchestrator-v1-archived.md
 
 Replay and snapshot model: [ADR-002](docs/adr/ADR-002-replay-and-snapshot-model.md).
 
