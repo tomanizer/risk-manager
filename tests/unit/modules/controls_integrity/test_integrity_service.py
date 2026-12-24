@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date
+import hashlib
+import json
+from datetime import date, timedelta
 from unittest.mock import patch
 
 import pytest
@@ -21,7 +23,13 @@ from src.modules.controls_integrity.contracts import (
     ReasonCode,
     TrustState,
 )
-from src.modules.controls_integrity.fixtures import build_controls_integrity_fixture_index
+from src.modules.controls_integrity.fixtures import (
+    ControlsIntegrityFixturePack,
+    build_controls_integrity_fixture_index,
+    resolve_default_controls_integrity_fixture_path,
+)
+from src.modules.controls_integrity.fixtures.loader import FIXTURE_PATH_ENV_VAR
+from src.modules.controls_integrity.service import _default_controls_fixture_index
 from src.modules.risk_analytics.contracts import HierarchyScope, MeasureType, NodeLevel, NodeRef
 from src.modules.risk_analytics.fixtures import build_fixture_index
 from src.shared import ServiceError
@@ -448,3 +456,218 @@ def test_exported_from_package() -> None:
     from src.modules import controls_integrity
 
     assert hasattr(controls_integrity, "get_integrity_assessment")
+
+
+USABLE_REF = {"evidence_type": "CONTROL_LOG", "evidence_id": "USABLE", "source_as_of_date": "2026-01-02"}
+UNDATED_REF = {"evidence_type": "CONTROL_LOG", "evidence_id": "UNDATED"}
+LATE_REF = {"evidence_type": "CONTROL_LOG", "evidence_id": "LATE", "source_as_of_date": "2026-01-07"}
+
+
+def _pack_data():
+    return json.loads(resolve_default_controls_integrity_fixture_path().read_text(encoding="utf-8"))
+
+
+def _index_with_reconciliation(**changes):
+    """Index the 6 January division target with a changed, or removed, RECONCILIATION row."""
+    data = _pack_data()
+    snapshot = next(s for s in data["snapshots"] if s["as_of_date"] == D_06.isoformat())
+    row = next(r for r in snapshot["rows"] if r["check_type"] == "RECONCILIATION")
+    if changes:
+        row.update(changes)
+    else:
+        snapshot["rows"].remove(row)
+    return ControlsIntegrityFixturePack.model_validate(data).build_index()
+
+
+def _assess_reconciliation(index):
+    result = get_integrity_assessment(division_toh(), MeasureType.VAR_1D_99, D_06, controls_fixture_index=index)
+    assert isinstance(result, IntegrityAssessment)
+    return result, next(c for c in result.check_results if c.check_type == CheckType.RECONCILIATION)
+
+
+def _assert_valid_in_both_modes(result, index):
+    before = result.model_dump_json()
+    assert validate_assessment(result) is None
+    assert validate_assessment(result, controls_fixture_index=index) is None
+    assert result.model_dump_json() == before
+
+
+@pytest.fixture
+def invalid_default_pack(tmp_path, monkeypatch):
+    """Point the default controls pack at one mismatched reason code, without leaking the cache."""
+    data = _pack_data()
+    row = next(r for s in data["snapshots"] for r in s["rows"] if r["check_state"] == "FAIL")
+    row["reason_codes"] = ["RECONCILIATION_WARN"]
+    path = tmp_path / "invalid_controls.json"
+    path.write_text(json.dumps(data), encoding="utf-8")
+    monkeypatch.setenv(FIXTURE_PATH_ENV_VAR, str(path))
+    _default_controls_fixture_index.cache_clear()
+    yield
+    _default_controls_fixture_index.cache_clear()
+
+
+@pytest.mark.parametrize(
+    ("node", "day", "snapshot_id", "valid_pack_outcome"),
+    [
+        (firm_grp(), D_02, "SNAP-NOT-THERE", "MISSING_SNAPSHOT"),
+        (division_le("LE-UK-BANK"), D_02, None, "MISSING_NODE"),
+        (book_new_issues(), D_08, None, "MISSING_CONTROL_CONTEXT"),
+        (firm_grp(), D_05, "SNAP-2026-01-02", "DATE_MISMATCH"),
+        (firm_grp(), D_02, None, "OK"),
+    ],
+)
+def test_invalid_default_pack_raises_before_any_other_outcome(node, day, snapshot_id, valid_pack_outcome, controls_index, invalid_default_pack):
+    request = (node, MeasureType.VAR_1D_99, day, snapshot_id)
+    if valid_pack_outcome == "DATE_MISMATCH":
+        with pytest.raises(ValueError, match="as_of_date"):
+            get_integrity_assessment(*request, controls_fixture_index=controls_index)
+    else:
+        outcome = get_integrity_assessment(*request, controls_fixture_index=controls_index)
+        assert (outcome.status_code if isinstance(outcome, ServiceError) else outcome.assessment_status) == valid_pack_outcome
+
+    with pytest.raises(ValueError, match="inconsistent"):
+        get_integrity_assessment(*request)
+
+
+def test_blank_snapshot_argument_precedes_invalid_default_pack(invalid_default_pack):
+    with pytest.raises(ValueError, match="snapshot_id must be non-empty when provided"):
+        get_integrity_assessment(firm_grp(), MeasureType.VAR_1D_99, D_02, "   ")
+
+
+@pytest.mark.parametrize(
+    ("state", "code"),
+    [("WARN", "RECONCILIATION_WARN"), ("FAIL", "RECONCILIATION_FAIL"), ("UNKNOWN", "CHECK_RESULT_MISSING")],
+)
+def test_late_evidence_is_omitted_and_usable_evidence_kept(state, code):
+    index = _index_with_reconciliation(check_state=state, reason_codes=[code], evidence_refs=[LATE_REF])
+    result, check = _assess_reconciliation(index)
+    assert check.check_state == state
+    assert set(check.reason_codes) == {ReasonCode(code), ReasonCode.EVIDENCE_REF_MISSING}
+    assert check.evidence_refs == ()
+    assert result.assessment_status == AssessmentStatus.DEGRADED
+    _assert_valid_in_both_modes(result, index)
+
+    index = _index_with_reconciliation(check_state=state, reason_codes=[code], evidence_refs=[LATE_REF, USABLE_REF, UNDATED_REF])
+    result, check = _assess_reconciliation(index)
+    assert check.check_state == state
+    assert check.reason_codes == (ReasonCode(code),)
+    assert [ref.evidence_id for ref in check.evidence_refs] == ["USABLE", "UNDATED"]
+    # UNKNOWN always degrades; WARN and FAIL still have complete evidence.
+    assert result.assessment_status == (AssessmentStatus.DEGRADED if state == "UNKNOWN" else AssessmentStatus.OK)
+    _assert_valid_in_both_modes(result, index)
+
+
+@pytest.mark.parametrize("state", ["WARN", "FAIL"])
+def test_degraded_code_without_flag_does_not_degrade_assessment(state):
+    """Deliberate current behaviour: the source flag, not the code, determines degradation."""
+    codes = ["CONTROL_ROW_DEGRADED", f"RECONCILIATION_{state}"]
+    index = _index_with_reconciliation(check_state=state, reason_codes=codes, evidence_refs=[USABLE_REF], is_row_degraded=False)
+    result, check = _assess_reconciliation(index)
+    assert result.assessment_status == AssessmentStatus.OK
+    assert check.reason_codes == tuple(ReasonCode(code) for code in codes)
+
+    validate_assessment(result, controls_fixture_index=index)
+    degraded = result.model_copy(update={"assessment_status": AssessmentStatus.DEGRADED})
+    for accepted in (result, degraded):
+        validate_assessment(accepted)
+    with pytest.raises(ValueError, match="pinned records"):
+        validate_assessment(degraded, controls_fixture_index=index)
+
+
+@pytest.mark.parametrize("state", ["WARN", "FAIL", "UNKNOWN"])
+def test_validate_accepts_degraded_row_that_omits_its_reason(state):
+    code = "CHECK_RESULT_MISSING" if state == "UNKNOWN" else f"RECONCILIATION_{state}"
+    index = _index_with_reconciliation(check_state=state, reason_codes=[code], evidence_refs=[USABLE_REF], is_row_degraded=True)
+    result, check = _assess_reconciliation(index)
+    assert check.check_state == state
+    assert set(check.reason_codes) == {ReasonCode(code), ReasonCode.CONTROL_ROW_DEGRADED}
+    assert [ref.evidence_id for ref in check.evidence_refs] == ["USABLE"]
+    assert result.assessment_status == AssessmentStatus.DEGRADED
+    _assert_valid_in_both_modes(result, index)
+
+
+def test_validate_accepts_missing_required_check():
+    index = _index_with_reconciliation()
+    result, check = _assess_reconciliation(index)
+    assert check.reason_codes == (ReasonCode.CHECK_RESULT_MISSING,)
+    assert result.assessment_status == AssessmentStatus.DEGRADED
+    _assert_valid_in_both_modes(result, index)
+
+
+def test_missing_evidence_reason_requires_degraded_status():
+    index = _index_with_reconciliation(evidence_refs=[], reason_codes=["EVIDENCE_REF_MISSING", "RECONCILIATION_FAIL"])
+    result, _ = _assess_reconciliation(index)
+    _assert_valid_in_both_modes(result, index)
+    claimed_ok = result.model_copy(update={"assessment_status": AssessmentStatus.OK})
+    with pytest.raises(ValueError, match="status contradicts"):
+        validate_assessment(claimed_ok)
+    with pytest.raises(ValueError, match="pinned records"):
+        validate_assessment(claimed_ok, controls_fixture_index=index)
+
+
+def test_changed_generated_at_is_rejected_in_both_modes(controls_index):
+    result, _ = _assess_reconciliation(controls_index)
+    changed = result.model_copy(update={"generated_at": result.generated_at + timedelta(seconds=1)})
+    for index in (None, controls_index):
+        with pytest.raises(ValueError, match="assessment date"):
+            validate_assessment(changed, controls_fixture_index=index)
+
+
+def test_missing_and_reordered_checks_are_rejected_in_both_modes(controls_index):
+    result, _ = _assess_reconciliation(controls_index)
+    checks = result.check_results
+    for changed in (checks[:-1], (checks[1], checks[0], *checks[2:])):
+        for index in (None, controls_index):
+            with pytest.raises(ValueError, match="missing or out of order"):
+                validate_assessment(result.model_copy(update={"check_results": changed}), controls_fixture_index=index)
+
+
+def test_index_rejects_other_date_snapshot_and_uncontrolled_target(controls_index):
+    result, _ = _assess_reconciliation(controls_index)
+    other_date = result.model_copy(update={"snapshot_id": "SNAP-2026-01-05"})
+    validate_assessment(other_date)
+    with pytest.raises(ValueError, match="pinned snapshot"):
+        validate_assessment(other_date, controls_fixture_index=controls_index)
+
+    # Matches what missing rows would derive, so only the no-record rule can reject it.
+    empty = _index_with_reconciliation()
+    unresolved, missing = _assess_reconciliation(empty)
+    checks = tuple(missing.model_copy(update={"check_type": kind}) for kind in REQUIRED_CHECK_ORDER)
+    uncontrolled = unresolved.model_copy(update={"node_ref": book_new_issues(), "node_level": NodeLevel.BOOK, "check_results": checks})
+    validate_assessment(uncontrolled)
+    with pytest.raises(ValueError, match="pinned records"):
+        validate_assessment(uncontrolled, controls_fixture_index=empty)
+
+
+def test_saved_assessment_contradictions_raise_on_load_or_validation(controls_index):
+    result, _ = _assess_reconciliation(controls_index)
+    saved = json.loads(result.model_dump_json())
+    validate_assessment(IntegrityAssessment.model_validate_json(json.dumps(saved)), controls_fixture_index=controls_index)
+
+    mismatched = json.loads(json.dumps(saved))
+    mismatched["check_results"][3]["reason_codes"] = ["FRESHNESS_FAIL"]
+    with pytest.raises(ValueError, match="inconsistent"):
+        IntegrityAssessment.model_validate_json(json.dumps(mismatched))
+
+    contradictory = IntegrityAssessment.model_validate_json(json.dumps({**saved, "trust_state": "TRUSTED"}))
+    with pytest.raises(ValueError, match="contradicts"):
+        validate_assessment(contradictory)
+
+
+def test_typed_assessment_still_strips_identifiers(controls_index):
+    result, _ = _assess_reconciliation(controls_index)
+    fields = ("snapshot_id", "data_version", "service_version")
+    padded = {field: f" {getattr(result, field)}\n" for field in fields}
+    assert IntegrityAssessment(**{**result.model_dump(), **padded}) == result
+
+
+def test_existing_fixture_assessments_match_the_recorded_baseline(controls_index):
+    """The digest was recorded at 7c5de31, before control input validation."""
+    targets = dict.fromkeys((s.snapshot_id, s.as_of_date, r.node_ref, r.measure_type) for s in controls_index.pack.snapshots for r in s.rows)
+    results = [
+        get_integrity_assessment(node, measure, day, snapshot_id, controls_fixture_index=controls_index)
+        for snapshot_id, day, node, measure in targets
+    ]
+    assert len(results) == 11
+    text = "\n".join(result.model_dump_json() for result in results)
+    assert hashlib.sha256(text.encode("utf-8")).hexdigest() == "9d1bd0b3e6d2120f15bdf83d36b2c0b20f6577b57a3e8c28a048bbdd86e95124"

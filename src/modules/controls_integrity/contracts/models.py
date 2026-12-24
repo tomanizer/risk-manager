@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import date, datetime
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, TypeAdapter, model_validator
 
 from src.shared import EvidenceRef
 
@@ -57,6 +58,16 @@ def _deduplicated_sorted_reason_codes(
     return tuple(sorted(set(codes), key=lambda c: c.value))
 
 
+def _require_list_or_tuple(value: Any) -> Any:
+    """Reject containers that Pydantic would otherwise coerce, such as sets and generators."""
+    if not isinstance(value, (list, tuple)):
+        raise ValueError("evidence_refs must be provided as a list or tuple of EvidenceRef values")
+    return value
+
+
+_EvidenceRefs = Annotated[tuple[EvidenceRef, ...], BeforeValidator(_require_list_or_tuple)]
+
+
 class NormalizedControlRecord(BaseModel):
     """Canonical upstream normalized control record shape per required check.
 
@@ -74,14 +85,14 @@ class NormalizedControlRecord(BaseModel):
     check_type: CheckType
     check_state: CheckState
     reason_codes: tuple[ReasonCode, ...] = Field(default_factory=tuple)
-    evidence_refs: tuple[EvidenceRef, ...] = Field(default_factory=tuple)
+    evidence_refs: _EvidenceRefs = Field(default_factory=tuple)
     is_row_degraded: bool = Field(default=False, strict=True)
 
     @model_validator(mode="before")
     @classmethod
     def normalize_reason_codes(cls, data: Any) -> Any:
         """Deduplicate and sort reason_codes before field assignment (mirror ControlCheckResult)."""
-        if not isinstance(data, dict):
+        if not isinstance(data, Mapping):
             return data
         values = dict(data)
         raw_codes = values.get("reason_codes")
@@ -112,13 +123,13 @@ class ControlCheckResult(BaseModel):
     check_type: CheckType
     check_state: CheckState
     reason_codes: tuple[ReasonCode, ...] = Field(default_factory=tuple)
-    evidence_refs: tuple[EvidenceRef, ...] = Field(default_factory=tuple)
+    evidence_refs: _EvidenceRefs = Field(default_factory=tuple)
 
     @model_validator(mode="before")
     @classmethod
     def normalize_reason_codes(cls, data: Any) -> Any:
         """Deduplicate and sort reason_codes before field assignment."""
-        if not isinstance(data, dict):
+        if not isinstance(data, Mapping):
             return data
         values = dict(data)
         raw_codes = values.get("reason_codes")

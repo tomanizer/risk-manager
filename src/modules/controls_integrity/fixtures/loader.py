@@ -39,12 +39,22 @@ def resolve_default_controls_integrity_fixture_path() -> Path:
     )
 
 
+def _require_exact_identifier(field: str, value: str) -> None:
+    """Replay identifiers must match exactly, so reject padding rather than strip it."""
+    if not value.strip():
+        raise ValueError(f"{field} must be non-empty")
+    if value != value.strip():
+        raise ValueError(f"{field} must not have leading or trailing whitespace")
+
+
 def _require_recorded_fields(row: object) -> object:
-    """A serialized check must explicitly supply even the empty and false fields."""
+    """Check what the typed record would default or strip in a serialized check."""
     if isinstance(row, Mapping):
         for field in ("reason_codes", "evidence_refs", "is_row_degraded"):
             if field not in row:
                 raise ValueError(f"missing required normalized control field {field}")
+        if isinstance(snapshot_id := row.get("snapshot_id"), str):
+            _require_exact_identifier("snapshot_id", snapshot_id)
     return row
 
 
@@ -62,8 +72,7 @@ class ControlsIntegrityFixtureSnapshot(BaseModel):
 
     @model_validator(mode="after")
     def validate_snapshot(self) -> ControlsIntegrityFixtureSnapshot:
-        if not self.snapshot_id.strip():
-            raise ValueError("snapshot_id must be non-empty")
+        _require_exact_identifier("snapshot_id", self.snapshot_id)
         for row in self.rows:
             if row.snapshot_id != self.snapshot_id:
                 raise ValueError(
@@ -89,10 +98,8 @@ class ControlsIntegrityFixturePack(BaseModel):
 
     @model_validator(mode="after")
     def validate_pack(self) -> ControlsIntegrityFixturePack:
-        if not self.service_version.strip():
-            raise ValueError("service_version must be non-empty")
-        if not self.data_version.strip():
-            raise ValueError("data_version must be non-empty")
+        _require_exact_identifier("service_version", self.service_version)
+        _require_exact_identifier("data_version", self.data_version)
         if not self.calendar_basis.strip():
             raise ValueError("calendar_basis must be non-empty (ADR-004 pinned replay context)")
 
@@ -132,7 +139,12 @@ class ControlsIntegrityFixtureIndex:
     def __init__(self, pack: ControlsIntegrityFixturePack) -> None:
         # A typed copy can bypass row validation. Check the entire normalized
         # source before a lookup can turn an invalid check into a pass.
-        checked = ControlsIntegrityFixturePack.model_validate(pack.model_dump(warnings="error"), strict=True)
+        try:
+            source = pack.model_dump(warnings="error")
+        except TypeError as error:
+            # Dumping a set of models fails on unhashable dicts before validation starts.
+            raise ValueError("control pack contains an invalid container") from error
+        checked = ControlsIntegrityFixturePack.model_validate(source, strict=True)
         if checked != pack:
             raise ValueError("control pack changes under validation")
         pack = checked
