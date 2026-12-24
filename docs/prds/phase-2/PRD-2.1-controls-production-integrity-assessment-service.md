@@ -159,9 +159,10 @@ Contradictory or incomplete control input must be rejected before any assessment
 | A `PASS` with `is_row_degraded = true` is rejected, because a pass cannot carry the required `CONTROL_ROW_DEGRADED` reason. | Fixture schema and `NormalizedControlRecord` |
 | The `ControlCheckResult` reason and evidence rules, and business rule 11, apply in full. | Fixture schema, `NormalizedControlRecord` and `ControlCheckResult` |
 | `service_version`, `data_version`, `calendar_basis` and each snapshot and row `snapshot_id` must contain a non-whitespace character. | Fixture schema, pack model and file loader |
+| `service_version`, `data_version` and each snapshot and row `snapshot_id` are exact replay identifiers. Leading or trailing whitespace is rejected, not stripped. | Fixture schema, and serialized input given to the pack model or the file loader |
 | The complete typed pack is revalidated, without coercion, when the index is built. A pack that fails, or whose values would change under validation, is rejected before any lookup. This covers typed copies that bypassed construction-time validation. | `ControlsIntegrityFixtureIndex` constructor and `build_index()` |
 
-Direct construction of a typed `NormalizedControlRecord` keeps its defaults: empty `reason_codes`, empty `evidence_refs` and `is_row_degraded = false`. The explicit-field rule applies to serialized rows only.
+Direct construction of a typed `NormalizedControlRecord` keeps its defaults: empty `reason_codes`, empty `evidence_refs` and `is_row_degraded = false`. The explicit-field rule applies to serialized rows only. Typed `NormalizedControlRecord` and `IntegrityAssessment` constructors also keep their existing whitespace stripping, so the identifiers they hold are already exact.
 
 Duplicate or unsorted `reason_codes` in otherwise valid serialized or constructor input are normalized, not rejected.
 
@@ -569,7 +570,7 @@ When multiple conditions apply to a single request, the following precedence gov
 5. in-object `DEGRADED`
 6. in-object `OK`
 
-A typed service error always takes precedence over a returned `IntegrityAssessment` object. Within returned objects, `DEGRADED` takes precedence over `OK`.
+A typed service error always takes precedence over a returned `IntegrityAssessment` object. Within returned objects, `DEGRADED` takes precedence over `OK`. Invalid control input raises `ValueError` before any step that needs the control index, so it precedes outcomes 2 to 6 and the snapshot/date mismatch check.
 
 ## Evidence, logging, and replay
 
@@ -620,7 +621,8 @@ Minimum structured logging should include:
 - replay-stable output requires required-check ordering for `check_results` and lexicographic ascending ordering for `reason_codes`, `blocking_reason_codes`, and `cautionary_reason_codes`
 - replay output must not depend on wall-clock execution time
 - any change to trust-state mapping, required check set, or evidence-field semantics requires a `service_version` bump and replay-fixture refresh
-- rejecting contradictory or incomplete control input does not trigger that bump while every input that remains valid yields an identical assessment. The control input validation and `validate_assessment` rules in this PRD meet that condition, so v1 keeps its current `service_version` and fixture data
+- rejecting invalid control input does not trigger that bump while every input that remains valid yields an identical assessment. The control input validation and `validate_assessment` rules in this PRD meet that condition, so v1 keeps its current `service_version` and fixture data
+- externally saved packs and saved assessments that hold input these rules reject will raise `ValueError` under the same `service_version`. They must be corrected at source, not repaired or coerced on load
 
 ## Security and control constraints
 
@@ -676,6 +678,7 @@ Minimum structured logging should include:
 - each serialized explicit field omitted, null or coerced, through both the pack model and the file loader
 - degraded `PASS`, `PASS` with reasons or evidence, and reasonless `WARN`, `FAIL` and `UNKNOWN` with evidence present
 - reason codes with the wrong check type or state, including in mixed lists, in the schema and both typed models
+- leading or trailing whitespace in `service_version`, `data_version`, a snapshot `snapshot_id` or a row `snapshot_id`, in the schema, pack model and file loader
 - blank pack and snapshot identifiers, and malformed typed copies at index construction
 - saved assessments with contradictory trust, risk, reasons, status, `generated_at` or evidence dates, and index mismatches in snapshot, versions, evidence or row degradation
 
