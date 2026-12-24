@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -20,7 +21,7 @@ class RiskHistoryPoint(BaseModel):
     date: date
     value: float
     snapshot_id: str
-    status: SummaryStatus
+    status: Literal[SummaryStatus.OK, SummaryStatus.DEGRADED]
 
     @model_validator(mode="after")
     def validate_snapshot_id(self) -> "RiskHistoryPoint":

@@ -35,6 +35,17 @@ def test_service_outcomes_cannot_be_stored_as_numeric_observations(status):
     assert not _schema().is_valid(data)
     with pytest.raises(ValidationError):
         RiskSummaryFixturePack.model_validate(data)
+    snapshot = data["snapshots"][1]
+    row = snapshot["rows"][0]
+    with pytest.raises(ValidationError, match="status"):
+        RiskHistoryPoint(
+            node_ref=row["node_ref"],
+            measure_type=row["measure_type"],
+            value=row["value"],
+            date=snapshot["as_of_date"],
+            snapshot_id=snapshot["snapshot_id"],
+            status=status,
+        )
 
 
 @pytest.mark.parametrize("bad_value", [nan, inf, -inf, True, "123", None])
