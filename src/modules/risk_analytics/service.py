@@ -877,8 +877,58 @@ def _classify_volatility_change_flag(
     return VolatilityChangeFlag.RISING
 
 
+def _classify_volatility(
+    node_ref: NodeRef,
+    measure_type: MeasureType,
+    as_of_date: date,
+    current_value: float,
+    rolling_mean: float | None,
+    rolling_std: float | None,
+    n_valid: int,
+    index: FixtureIndex,
+) -> tuple[VolatilityRegime, VolatilityChangeFlag]:
+    """Classify the baseline statistics and the short window read from the pinned index."""
+    # Short window (10 business days inclusive of as_of_date, per VOLATILITY_RULES_V1).
+    short_start = _resolve_lookback_window_start(as_of_date, _SHORT_WINDOW, index.pack.calendar)
+    short_dates = _expected_dates(short_start, as_of_date, index.pack.calendar)
+
+    short_valid_values: list[float] = []
+    for hist_date in short_dates:
+        hist_snapshot = index.get_snapshot_by_date(hist_date)
+        if hist_snapshot is None:
+            continue
+        hist_row = index.get_row(hist_snapshot.snapshot_id, node_ref, measure_type)
+        if hist_row is None:
+            continue
+        if not (hist_snapshot.is_degraded or hist_row.status == SummaryStatus.DEGRADED):
+            short_valid_values.append(hist_row.value)
+
+    n_short_valid = len(short_valid_values)
+    short_std = _sample_std(short_valid_values)
+
+    volatility_regime = _classify_volatility_regime(
+        current_value=current_value,
+        rolling_mean=rolling_mean if rolling_mean is not None else 0.0,
+        rolling_std=rolling_std if rolling_std is not None else 0.0,
+        n_valid=n_valid,
+    )
+    volatility_change_flag = _classify_volatility_change_flag(
+        short_std=short_std,
+        baseline_std=rolling_std,
+        n_short_valid=n_short_valid,
+        n_baseline_valid=n_valid,
+    )
+    return volatility_regime, volatility_change_flag
+
+
 def get_profile_dates(as_of_date: date, *, fixture_index: FixtureIndex) -> tuple[date, ...]:
-    """Return the pinned profile window, including dates without observations."""
+    """Return the default profile window from the pinned calendar, oldest date first.
+
+    The window ends on ``as_of_date`` and holds up to ``PROFILE_WINDOW_DAYS`` business
+    dates, or every date so far when the calendar is shorter. Snapshots are not read,
+    so dates with a missing or degraded observation keep their place. Raises
+    BusinessDayResolutionError when ``as_of_date`` is not in the calendar.
+    """
     calendar = fixture_index.pack.calendar
     start = _resolve_lookback_window_start(as_of_date, PROFILE_WINDOW_DAYS, calendar)
     dates = _expected_dates(start, as_of_date, calendar)
@@ -888,9 +938,12 @@ def get_profile_dates(as_of_date: date, *, fixture_index: FixtureIndex) -> tuple
 
 
 def validate_profile_history(summary: RiskSummary, history: RiskHistorySeries, *, fixture_index: FixtureIndex) -> None:
-    """Check the default daily comparison and history against one pinned source.
+    """Check that a default summary or profile and its history equal the pinned results.
 
-    Use the same pure builders as retrieval. No service calls or extra events.
+    The expected values come from the same pure builders as retrieval, so no service
+    operation is called and no event is emitted. Every field is compared exactly,
+    including both volatility classifications of a RiskChangeProfile. Raises
+    ValueError on any difference and never changes the evidence.
     """
     node, measure = summary.node_ref, summary.measure_type
     snapshot = fixture_index.get_snapshot(summary.snapshot_id)
@@ -901,6 +954,19 @@ def validate_profile_history(summary: RiskSummary, history: RiskHistorySeries, *
     expected = _resolved_summary(node, measure, snapshot, row, fixture_index, None, PROFILE_WINDOW_DAYS, False)
     if any(getattr(summary, field) != getattr(expected, field) for field in RiskSummary.model_fields):
         raise ValueError("summary disagrees with the pinned daily observations")
+    if isinstance(summary, RiskChangeProfile):
+        classifications = _classify_volatility(
+            node,
+            measure,
+            summary.as_of_date,
+            expected.current_value,
+            expected.rolling_mean,
+            expected.rolling_std,
+            expected.history_points_used or 0,
+            fixture_index,
+        )
+        if (summary.volatility_regime, summary.volatility_change_flag) != classifications:
+            raise ValueError("volatility classifications disagree with the pinned daily observations")
     if history != _history_for_window(node, measure, dates[0], dates[-1], fixture_index, False):
         raise ValueError("history does not match the pinned daily observations")
 
@@ -914,6 +980,34 @@ def _saved_comparison_reasons(anchor: date, day: date | None, prior: RiskHistory
         return ((degraded,),) if prior.status == SummaryStatus.DEGRADED else ((),)
     row_missing = f"COMPARE_NODE_MEASURE_NOT_FOUND:{day.isoformat()}"
     return ((f"COMPARE_SNAPSHOT_NOT_FOUND:{day.isoformat()}",), (row_missing,), (degraded, row_missing))
+
+
+def _is_finite_number(value: object) -> bool:
+    try:
+        return isinstance(value, (int, float)) and math.isfinite(value)
+    except OverflowError:  # An integer outside the binary64 range.
+        return False
+
+
+def _validate_saved_numbers(summary: RiskSummary, history: RiskHistorySeries) -> None:
+    """Reject non-finite numbers, which unchecked model copies can still contain.
+
+    This includes an infinite delta that agrees with two finite observations.
+    """
+    recorded = (
+        summary.current_value,
+        summary.previous_value,
+        summary.delta_abs,
+        summary.delta_pct,
+        summary.rolling_mean,
+        summary.rolling_std,
+        summary.rolling_min,
+        summary.rolling_max,
+        summary.history_points_used,
+    )
+    populated = [value for value in recorded if value is not None]
+    if not all(_is_finite_number(value) for value in (*populated, *(point.value for point in history.points))):
+        raise ValueError("saved numbers must be finite")
 
 
 def _validate_saved_statistics(summary: RiskSummary, history: RiskHistorySeries, dates: tuple[date, ...]) -> None:
@@ -944,13 +1038,21 @@ def _validate_saved_statistics(summary: RiskSummary, history: RiskHistorySeries,
 
 
 def validate_saved_profile_sources(evidence: tuple[tuple[RiskSummary, RiskHistorySeries], ...]) -> None:
-    """Check the common source pins of individually validated scopes, allowing scoped gaps."""
+    """Check that individually validated pairs can share one source pack.
+
+    Call validate_saved_profile_history for each pair first. This check covers only
+    the versions, snapshot IDs, snapshot existence and snapshot quality that the pairs
+    have in common. Scopes may have different gaps, and pair order does not matter.
+    Raises ValueError on a contradiction. Agreement does not prove the origin.
+    """
+    if len({(summary.data_version, summary.service_version) for summary, _ in evidence}) > 1:
+        raise ValueError("data version and service version must agree across all targets")
     by_date: dict[date, str] = {}
     by_id: dict[str, date] = {}
     absent: set[date] = set()
     clean: set[date] = set()
     degraded: set[date] = set()
-    for profile, history in evidence:
+    for summary, history in evidence:
         for point in history.points:
             if (
                 by_date.setdefault(point.date, point.snapshot_id) != point.snapshot_id
@@ -961,11 +1063,11 @@ def validate_saved_profile_sources(evidence: tuple[tuple[RiskSummary, RiskHistor
             # observation alone could be a row-specific defect.
             if point.status == SummaryStatus.OK:
                 clean.add(point.date)
-        prior = profile.compare_to_date
-        if prior is not None and profile.previous_value is None:
-            if f"COMPARE_SNAPSHOT_NOT_FOUND:{prior.isoformat()}" in profile.status_reasons:
+        prior = summary.compare_to_date
+        if prior is not None and summary.previous_value is None:
+            if f"COMPARE_SNAPSHOT_NOT_FOUND:{prior.isoformat()}" in summary.status_reasons:
                 absent.add(prior)
-            elif f"COMPARE_POINT_DEGRADED:{prior.isoformat()}" in profile.status_reasons:
+            elif f"COMPARE_POINT_DEGRADED:{prior.isoformat()}" in summary.status_reasons:
                 # With no scoped row, only the snapshot can supply this reason.
                 degraded.add(prior)
             else:
@@ -977,7 +1079,14 @@ def validate_saved_profile_sources(evidence: tuple[tuple[RiskSummary, RiskHistor
 
 
 def validate_saved_profile_history(summary: RiskSummary, history: RiskHistorySeries, *, profile_dates: tuple[date, ...]) -> None:
-    """Check only internal consistency. This cannot authenticate the source pack."""
+    """Check that one stored summary or profile, its history and its dates agree.
+
+    Uses only the arguments, for the default request. ``profile_dates`` is the stored
+    result of get_profile_dates. Numbers are compared exactly. The mean, deviation and
+    volatility classifications are checked for bounds and availability, not
+    recalculated. Raises ValueError on a contradiction. A pass shows internal
+    consistency only and cannot authenticate the source pack or its calendar.
+    """
     dates = profile_dates
     if (
         not dates
@@ -991,6 +1100,7 @@ def validate_saved_profile_history(summary: RiskSummary, history: RiskHistorySer
         or summary.generated_at != _deterministic_generated_at(summary.as_of_date)
     ):
         raise ValueError("saved history does not match the requested profile window or scope")
+    _validate_saved_numbers(summary, history)
     points = {p.date: p for p in history.points}
     if (
         tuple(p.date for p in history.points) != tuple(day for day in dates if day in points)
@@ -1155,35 +1265,8 @@ def get_risk_change_profile(
     rolling_min = min(valid_values) if n_valid >= 1 else None
     rolling_max = max(valid_values) if n_valid >= 1 else None
 
-    # Short window (10 business days inclusive of as_of_date, per VOLATILITY_RULES_V1).
-    short_start = _resolve_lookback_window_start(as_of_date, _SHORT_WINDOW, pack.calendar)
-    short_dates = _expected_dates(short_start, as_of_date, pack.calendar)
-
-    short_valid_values: list[float] = []
-    for hist_date in short_dates:
-        hist_snapshot = index.get_snapshot_by_date(hist_date)
-        if hist_snapshot is None:
-            continue
-        hist_row = index.get_row(hist_snapshot.snapshot_id, node_ref, measure_type)
-        if hist_row is None:
-            continue
-        if not (hist_snapshot.is_degraded or hist_row.status == SummaryStatus.DEGRADED):
-            short_valid_values.append(hist_row.value)
-
-    n_short_valid = len(short_valid_values)
-    short_std = _sample_std(short_valid_values)
-
-    volatility_regime = _classify_volatility_regime(
-        current_value=current_row.value,
-        rolling_mean=rolling_mean if rolling_mean is not None else 0.0,
-        rolling_std=rolling_std if rolling_std is not None else 0.0,
-        n_valid=n_valid,
-    )
-    volatility_change_flag = _classify_volatility_change_flag(
-        short_std=short_std,
-        baseline_std=rolling_std,
-        n_short_valid=n_short_valid,
-        n_baseline_valid=n_valid,
+    volatility_regime, volatility_change_flag = _classify_volatility(
+        node_ref, measure_type, as_of_date, current_row.value, rolling_mean, rolling_std, n_valid, index
     )
 
     status_reasons: list[str] = []
