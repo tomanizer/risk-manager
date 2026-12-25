@@ -795,7 +795,7 @@ def get_risk_history(
 
 # Volatility policy constants — VOLATILITY_RULES_V1.
 # Any change to these values requires a service_version bump.
-_BASELINE_WINDOW = 60
+PROFILE_WINDOW_DAYS = 60
 _SHORT_WINDOW = 10
 _REGIME_MIN_BASELINE_POINTS = 20
 _CHANGE_FLAG_MIN_SHORT_POINTS = 5
@@ -858,7 +858,7 @@ def _classify_volatility_change_flag(
 def get_profile_dates(as_of_date: date, *, fixture_index: FixtureIndex) -> tuple[date, ...]:
     """Return the pinned profile window, including dates without observations."""
     calendar = fixture_index.pack.calendar
-    start = _resolve_lookback_window_start(as_of_date, _BASELINE_WINDOW, calendar)
+    start = _resolve_lookback_window_start(as_of_date, PROFILE_WINDOW_DAYS, calendar)
     dates = _expected_dates(start, as_of_date, calendar)
     if not dates:
         raise BusinessDayResolutionError(f"as_of_date {as_of_date.isoformat()} is not present in the supplied calendar")
@@ -870,7 +870,7 @@ def get_risk_change_profile(
     measure_type: MeasureType,
     as_of_date: date,
     compare_to_date: date | None = None,
-    lookback_window: int = _BASELINE_WINDOW,
+    lookback_window: int = PROFILE_WINDOW_DAYS,
     require_complete: bool = False,
     snapshot_id: str | None = None,
     fixture_index: FixtureIndex | None = None,
@@ -888,8 +888,8 @@ def get_risk_change_profile(
     Raises ValueError for request validation failures.
     """
     start_time = _timer_start()
-    if lookback_window != _BASELINE_WINDOW:
-        raise ValueError(f"lookback_window must be {_BASELINE_WINDOW} in v1; any other value is unsupported")
+    if lookback_window != PROFILE_WINDOW_DAYS:
+        raise ValueError(f"lookback_window must be {PROFILE_WINDOW_DAYS} in v1; any other value is unsupported")
     if snapshot_id is not None and not snapshot_id.strip():
         raise ValueError("snapshot_id must be non-empty when provided")
     if compare_to_date is not None and compare_to_date > as_of_date:

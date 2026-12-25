@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from src.modules.risk_analytics import get_profile_dates, get_risk_change_profile
+from src.modules.risk_analytics import PROFILE_WINDOW_DAYS, get_profile_dates, get_risk_change_profile
 from src.modules.risk_analytics.contracts import (
     HierarchyScope,
     MeasureType,
@@ -170,6 +170,7 @@ def test_profile_dates_use_exact_pinned_window_even_with_missing_snapshot() -> N
     anchor = pack.calendar[-1]
     dates = get_profile_dates(anchor, fixture_index=index)
     assert dates == pack.calendar[5:]
+    assert len(dates) == PROFILE_WINDOW_DAYS == 60
     assert dates == get_profile_dates(anchor, fixture_index=index)
     assert index.get_snapshot_by_date(dates[50]) is None
     profile = get_risk_change_profile(_SYNTH_NODE, MeasureType.VAR_1D_99, anchor, fixture_index=index)
