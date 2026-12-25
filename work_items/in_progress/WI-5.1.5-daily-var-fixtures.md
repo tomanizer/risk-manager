@@ -2,7 +2,7 @@
 
 ## Status
 
-**IN PROGRESS** - PRD-5.1-v2 (spec commit 7ec2a47) passed independent contract review and awaits a human merge to `main`. The PM agent directed coding on a local stack before that decision. No human has yet approved the stack, so the dispatch gate below remains open and must clear before merge.
+**IN PROGRESS** - PRD-5.1-v2 (spec commit 7ec2a47) passed independent contract review and awaits a human merge to `main`. Coding started on a local stack before any human approval. On 2026-12-25 the repository owner explicitly approved building this item on its reviewed, unmerged specs. The spec must still merge before this code, or ahead of it in the same stack.
 
 ## Blocker
 
