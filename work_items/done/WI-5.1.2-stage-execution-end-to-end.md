@@ -10,7 +10,7 @@
 
 ## Linked PRD
 
-docs/prds/phase-2/PRD-5.1-daily-risk-investigation-orchestrator-v1.md
+docs/prds/phase-2/archive/PRD-5.1-daily-risk-investigation-orchestrator-v1-archived.md
 
 Upstream services consumed: [PRD-1.1-v2](docs/prds/phase-1/PRD-1.1-risk-summary-service-v2.md) (`get_risk_summary`), [PRD-2.1](docs/prds/phase-2/PRD-2.1-controls-production-integrity-assessment-service.md) (`IntegrityAssessment`). Upstream walker: [PRD-4.1](docs/prds/phase-2/PRD-4.1-data-controller-walker-v1.md) (`assess_integrity`).
 
