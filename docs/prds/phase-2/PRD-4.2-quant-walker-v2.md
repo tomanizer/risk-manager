@@ -44,11 +44,11 @@ Walker v2 does **not** introduce new quantitative semantics. All deterministic r
 
 ## Why this is the v2 slice
 
-The v1 delegate boundary is now established and tested on `main` (WI-4.2.2). Per Module 1 MVP definition (`docs/roadmap/module_1_var_dashboard.md`, generated from `docs/registry/current_state_registry.yaml`), Module 1 MVP requires actual walker inference over the deterministic risk change output, not bare delegation. The Quant Walker **implementation** on `main` is still **delegate-only** until WI-4.2.4–4.2.7 land; the registry names the first MVP blocker as **interpretive implementation** (this PRD’s contract plus those coding slices), not a missing v2 specification.
+The v1 delegate boundary is now established and tested on `main` (WI-4.2.2). Per Module 1 MVP definition (`docs/roadmap/module_1_var_dashboard.md`, generated from `docs/registry/current_state_registry.yaml`), Module 1 MVP requires actual walker inference over the deterministic risk change output, not bare delegation. The Quant Walker **implementation** on `main` is still **delegate-only** until WI-4.2.5 lands. The typed contracts merged under WI-4.2.4 (PR #193), and WI-4.2.5–4.2.7 remain; the registry names the first MVP blocker as **interpretive implementation** (this PRD’s contract plus those coding slices), not a missing v2 specification.
 
 With **PRD-4.2-v2** merged, this document is the authoritative contract for Quant Walker v2 output. Downstream work depends on it as follows:
 
-1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Drafting can reference this PRD in parallel; wiring and consumption remain gated on **typed output existing on `main`** (WI-4.2.4–4.2.7).
+1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Drafting can reference this PRD in parallel; wiring and consumption remain gated on `summarize_change` **returning the typed output on `main`** (WI-4.2.5–4.2.7). The output type itself is already there (WI-4.2.4, PR #193).
 2. **Governance / Reporting Walker v1 PRD** (post-MVP, near-term per DECISION-MVP-02 in the same dashboard) — deferred until **Time Series Walker v1** output types are contracted; Quant v2 is contracted here (PRD-4.2-v2).
 
 This PRD closes every Open Question from PRD-4.2 v1 that is required for Module 1 MVP, defines the typed downstream contract that PRD-5.1-v2 will reference verbatim, and provides issue decomposition guidance for the Issue Planner.
@@ -130,7 +130,7 @@ The walker must not mutate, reshape, or re-derive any field on `RiskChangeProfil
 
 ### Output type — `QuantInterpretation`
 
-Defined in src/walkers/quant/contracts.py (new module created by the typed-contracts WI; see "Issue decomposition guidance"; path is the planned WI-4.2.4 deliverable, not yet on `main`). Frozen Pydantic model with `extra="forbid"`, consistent with `_RiskContractBase` in `src/modules/risk_analytics/contracts/summary.py` and ADR-001.
+Defined in `src/walkers/quant/contracts.py`, on `main` since WI-4.2.4 (PR #193). Frozen Pydantic model with `extra="forbid"`, consistent with `_RiskContractBase` in `src/modules/risk_analytics/contracts/summary.py` and ADR-001.
 
 Fields (ordered as the model should declare them):
 
@@ -198,11 +198,13 @@ Inputs (all from `profile`): `delta_abs`, `delta_pct`, `rolling_std`, `volatilit
 
 Helper definitions (used by both this rule and the significance rule):
 
+- **Percentage test.** A move reaches a percentage cutoff when `profile.delta_pct is not None and abs(profile.delta_pct) >= cutoff - 5e-16`. The cutoffs are `0.05` and `0.20`. "Percentage cutoffs" below defines the boundary and its limits.
+
 - **`first_order_material`** is `True` when at least one of:
   - `profile.rolling_std is not None and profile.rolling_std > 0 and profile.delta_abs is not None and abs(profile.delta_abs) >= 1.0 * profile.rolling_std`
-  - `profile.delta_pct is not None and abs(profile.delta_pct) >= 0.05`
+  - `profile.delta_pct is not None and abs(profile.delta_pct) >= 0.05 - 5e-16`
 
-  Otherwise `False`. The `1.0 * rolling_std` 1-sigma comparison is the primary materiality signal; the `5%` percentage-delta fallback applies when `rolling_std` is absent or zero but `delta_pct` is available.
+  Otherwise `False`. Both tests always apply, and either one is enough. For example, a move from 100 to 106 with a `rolling_std` of 25 is material on the percentage test alone.
 
 - **`second_order_active`** is `True` when at least one of:
   - `profile.volatility_regime in {VolatilityRegime.ELEVATED, VolatilityRegime.HIGH}`
@@ -226,6 +228,48 @@ Rule (precedence top-to-bottom; first match wins):
 
 `INDETERMINATE` reflects the case where neither first-order nor second-order signal is available (no comparison value AND no volatility classification). When delta is absent (`MISSING_COMPARE`) but volatility classification is available, the rule resolves to `SECOND_ORDER_DRIVEN` (rule 4) or `NEUTRAL` (rule 5) — `delta_abs is None` does not by itself force `INDETERMINATE`, since the volatility context may still be meaningful.
 
+### Percentage cutoffs
+
+The repository owner decided on 2026-12-25 that:
+
+- the percentage test always applies alongside the standard-deviation test
+- a move of exactly 5% or 20% in decimal reaches the cutoff, even when binary rounding leaves the recorded `delta_pct` slightly below it
+
+**Rule**
+
+- Evaluate `abs(profile.delta_pct) >= cutoff - 5e-16` in binary64, in that form. Use the same tolerance for both cutoffs and for increases and decreases.
+- Read the recorded `delta_pct`. Do not recalculate it from the current and prior values, round it or change it. The tolerance affects only this comparison.
+- A null `delta_pct` disables only the percentage test. A null `delta_abs`, or a null or zero `rolling_std`, disables only the standard-deviation test.
+- The standard-deviation comparisons are exact and have no tolerance.
+
+| Cutoff | Lowest `abs(delta_pct)` that passes | Next lower value, which fails |
+| --- | --- | --- |
+| `0.05` | `0.0499999999999995` | `0.049999999999999496` |
+| `0.20` | `0.1999999999999995` | `0.19999999999999948` |
+
+**Examples.** Here `rolling_std` is 25 and the volatility regime is not `HIGH`, so only the percentage test can pass.
+
+| Prior to current | Recorded `delta_pct` | `significance` |
+| --- | --- | --- |
+| 100 to 106 | `0.06` | `MODERATE` |
+| 100.2 to 105.21 | `0.049999999999999906` | `MODERATE` |
+| 100.2 to 95.19 | `-0.05000000000000005` | `MODERATE` |
+| 100.2 to 120.24 | `0.19999999999999993` | `HIGH` |
+| 100.2 to 80.16 | `-0.20000000000000007` | `HIGH` |
+| 100.2 to 105.2099999999 | `0.04999999999900203` | `LOW` |
+| 100.2 to 95.1900000001 | `-0.04999999999900203` | `LOW` |
+| 100.2 to 120.2399999999 | `0.1999999999990019` | `MODERATE` |
+| 100.2 to 80.1600000001 | `-0.19999999999900203` | `MODERATE` |
+
+**Why `5e-16`.** Storing two decimal values in binary64 and dividing can lower the fraction by less than `3e-16` at either cutoff, whatever the size of the values. The tolerance is above that limit, so every move of exactly 5% or 20% passes.
+
+**Known limits**
+
+- A move that is genuinely below a cutoff can pass if its shortfall is less than `8e-16` as a fraction. On a prior of GBP 1bn, that is less than GBP 0.000001. A larger shortfall always fails.
+- That cannot happen when both values have the same number of decimal places and the prior has at most 13 significant digits. GBP 99,999,999,999.99 has 13.
+- The guarantee does not cover a nonzero prior smaller in size than about `2.3e-308`, where binary64 loses precision.
+- The rule uses the values as supplied. It does not correct rounding already present in the source.
+
 ### `SignificanceLevel` vocabulary
 
 ```text
@@ -245,9 +289,9 @@ Helper definition for this rule:
 
 - **`first_order_high`** is `True` when at least one of:
   - `profile.rolling_std is not None and profile.rolling_std > 0 and profile.delta_abs is not None and abs(profile.delta_abs) >= 2.0 * profile.rolling_std`
-  - `profile.delta_pct is not None and abs(profile.delta_pct) >= 0.20`
+  - `profile.delta_pct is not None and abs(profile.delta_pct) >= 0.20 - 5e-16`
 
-  Otherwise `False`. The `2.0 * rolling_std` 2-sigma comparison is the primary high-significance signal; the `20%` percentage-delta fallback applies when `rolling_std` is absent or zero.
+  Otherwise `False`. Both tests always apply, and either one is enough.
 
 Rule (precedence top-to-bottom; first match wins):
 
@@ -267,7 +311,7 @@ MEDIUM
 LOW
 ```
 
-`ConfidenceLevel` is a three-level enum because the upstream service's reachable in-object statuses for `get_risk_change_profile` are `OK`, `DEGRADED`, `MISSING_COMPARE`, and `MISSING_HISTORY` (per PRD-1.1-v2 §"Status model"). A four-level enum would create unused states. `ServiceError` outcomes (`UNSUPPORTED_MEASURE`, `MISSING_SNAPSHOT`, `MISSING_NODE`) propagate as errors and never produce a `QuantInterpretation`, so confidence does not need a "no answer" level.
+`ConfidenceLevel` is a three-level enum because a `RiskChangeProfile` can carry only `OK`, `DEGRADED`, `MISSING_COMPARE` or `MISSING_HISTORY`. The service cannot currently return `MISSING_HISTORY`, because the current observation exists. The rules still cover it so that they are complete. A four-level enum would create unused states. `ServiceError` outcomes (`UNSUPPORTED_MEASURE`, `MISSING_SNAPSHOT`, `MISSING_NODE`) propagate as errors and never produce a `QuantInterpretation`, so confidence does not need a "no answer" level.
 
 ### `ConfidenceLevel` inference rule (deterministic; precedence top-to-bottom; first match wins)
 
@@ -410,7 +454,7 @@ It takes no arguments and is not a second walker entry point. It uses only the o
 | `risk_change_profile` | Read as input. Its figures, status and reasons are neither recalculated nor confirmed. |
 
 - The method and `summarize_change` use one implementation of the rules. A second copy of a threshold, precedence or vocabulary mapping is not allowed.
-- The rules apply exactly as written above. The `0.05` and `0.20` tests use the recorded `delta_pct` with no tolerance, and the check never recomputes a delta.
+- The rules apply exactly as written above. The percentage tests use the recorded `delta_pct` and the `5e-16` tolerance in "Percentage cutoffs". The standard-deviation tests have no tolerance. The check never recomputes a delta.
 - Pydantic model equality ignores undeclared attributes, so comparing two models does not satisfy that row on its own.
 
 #### Result and failures
@@ -465,6 +509,7 @@ This table also applies to the Time Series Walker (PRD-4.3).
 #### Version and telemetry
 
 - `QUANT_WALKER_VERSION` stays `v2.0.0`. The method adds no field, vocabulary member or inference rule, and `main` has not yet returned an interpretation under that version.
+- The percentage decisions of 2026-12-25 do not change the version for the same reason: no released code applies the inference rules yet. Once WI-4.2.5 is on `main`, any change to a cutoff or to the tolerance requires a new version.
 - The method emits no event. "Exactly one event per invocation" continues to apply to `summarize_change` only, and the adoption matrix does not change because of it.
 
 #### Delivery and dependencies
@@ -571,6 +616,8 @@ The walker preserves all v1 replay and evidence guarantees. New v2 consideration
 - For any input where `get_risk_change_profile` returns a `ServiceError`, `summarize_change` returns the same `ServiceError` instance unchanged (identity-equal where the upstream returns a singleton; field-equal in all cases)
 - For each documented `ValueError` case, `summarize_change` raises the same `ValueError` (same message) the upstream service raises
 - `change_kind`, `significance`, `confidence`, `caveats`, `investigation_hints` are computed exactly per the inference rules in this PRD, for every reachable combination of upstream typed input fields covered by the existing `risk_analytics` fixtures
+- a move is material, or high, when either the standard-deviation test or the percentage test passes, including when `rolling_std` is positive
+- every row in the "Percentage cutoffs" tables gives the stated result, and `delta_pct` is returned unchanged
 
 ### Contract
 
@@ -583,23 +630,23 @@ The walker preserves all v1 replay and evidence guarantees. New v2 consideration
 
 ### Interpretation consistency at handoff
 
-- `QuantInterpretation.validate_for_handoff()` has the stated signature and returns `None` for every interpretation returned by `summarize_change`, directly and after a JSON round trip
+- `QuantInterpretation.validate_for_handoff()` has the stated signature and returns `None` for every interpretation returned by `summarize_change` over a profile whose numbers are finite, directly and after a JSON round trip
 - each row of "What it checks" that can fail has a rejection test that raises `ValueError`
 - the method leaves the object unchanged, makes no service or walker entry-point call and emits no event
-- the thresholds and rules exist once in the package
+- the thresholds, the percentage tolerance and the rules exist once in the package
 - construction behavior, `QUANT_WALKER_VERSION` and all `summarize_change` results are unchanged by the method
 
 ### Architecture
 
 - Quant logic remains in `src/modules/risk_analytics/`; the walker is interpretive-only over typed upstream output
 - Walker package location remains `src/walkers/quant/` per `src/walkers/README.md`
-- New file src/walkers/quant/contracts.py (or equivalent module per repo convention) hosts `QuantInterpretation` and the five enums; the existing `src/walkers/quant/walker.py` is updated in-place to import them and emit telemetry (contracts path is planned by WI-4.2.4, not yet on `main`)
+- `src/walkers/quant/contracts.py` hosts `QuantInterpretation` and the five enums; the existing `src/walkers/quant/walker.py` is updated in-place to import them and emit telemetry
 - No coupling to PRD-5.1 orchestrator code; no coupling to any other walker; no coupling to `agent_runtime`
 
 ### Test
 
 - Unit tests cover every documented inference-rule branch for `change_kind`, `significance`, `confidence`, `caveats`, and `investigation_hints` against the existing `risk_analytics` fixture surface
-- Tests cover at minimum: every reachable in-object `SummaryStatus` for `get_risk_change_profile` (`OK`, `DEGRADED`, `MISSING_COMPARE`, `MISSING_HISTORY`); both `INSUFFICIENT_HISTORY` enum values for volatility fields; `previous_value is None` and `previous_value == 0` paths; representative `ServiceError` propagation cases (`UNSUPPORTED_MEASURE`, `MISSING_SNAPSHOT`, `MISSING_NODE`)
+- Tests cover at minimum: `OK`, `DEGRADED` and `MISSING_COMPARE` profiles returned by the service, and a directly constructed `MISSING_HISTORY` profile; both `INSUFFICIENT_HISTORY` enum values for volatility fields; `previous_value is None` and `previous_value == 0` paths; representative `ServiceError` propagation cases (`UNSUPPORTED_MEASURE`, `MISSING_SNAPSHOT`, `MISSING_NODE`)
 - Replay-equality test: invoking `summarize_change` twice with identical inputs produces field-for-field equal `QuantInterpretation` objects (and identical `walker_version`)
 - Telemetry test: one `summarize_change` invocation emits exactly one `operation` event via `src.shared.telemetry`, the payload contains the documented minimum fields, and `change_kind` / `significance` / `confidence` are explicit `None` on `ServiceError` paths
 - Existing v1 parity tests (PRD-4.2 v1 §"Test intent") must be updated to assert that `summarize_change(...).risk_change_profile == get_risk_change_profile(...)` rather than `summarize_change(...) == get_risk_change_profile(...)`. This is the only contract migration required for downstream tests; downstream consumers other than these tests do not exist on `main`.
@@ -615,6 +662,12 @@ Tests must prove three things:
 
 **Pattern for inference-rule tests:** for each rule branch, construct (or load from fixtures) a `RiskChangeProfile` whose typed fields trigger that branch, invoke `summarize_change`, and assert the returned `QuantInterpretation` field equals the documented expected enum value. Use parametrized table-driven tests; prefer explicit per-rule rows over broad "smoke" tests so reviewers can trace each row back to a rule clause in this PRD.
 
+**Pattern for percentage tests:** use a `rolling_std` too large for the standard-deviation test to pass and a volatility regime other than `HIGH`. Cover every row in the "Percentage cutoffs" tables, with both signs for the boundary values. Also cover:
+
+- a move that passes only the standard-deviation test, at both levels
+- a null `delta_pct` from a zero prior, where the standard-deviation test still applies
+- `abs(delta_abs)` exactly at 1.0 and 2.0 times `rolling_std`, which passes, and the next lower binary64 value, which fails
+
 **Pattern for replay tests:** invoke `summarize_change` twice with identical arguments under a fixed fixture-index state; assert the two returned `QuantInterpretation` objects are field-for-field equal (Pydantic equality on frozen models is value-equality).
 
 **Pattern for telemetry tests:** install a stdlib `logging` handler on `src.shared.telemetry.LOGGER_NAME`, invoke `summarize_change`, assert exactly one `EVENT_NAME` (`"operation"`) record, inspect the structured payload for the documented minimum fields and value types.
@@ -625,7 +678,7 @@ Tests must prove three things:
 - rejection of a change to each of `change_kind`, `significance`, `confidence` and `walker_version`
 - rejection of a missing, extra, repeated and reordered code in `caveats` and in `investigation_hints`
 - rejection of an undeclared attribute, such as `cause`, added with `model_copy(update=...)` to the interpretation, to its profile and to the profile's `node_ref`
-- values just below, at and just above each percentage cutoff, showing that no tolerance is applied
+- acceptance, live and reloaded, of the results in the "Percentage cutoffs" tables, and rejection when `significance` is changed to the level on the other side of the cutoff
 - a `DEGRADED` profile and its interpretation rewritten together as `OK`: this passes, and the test records the limit in "What the check does not prove"
 - no service call, walker entry-point call or `operation` event during the check
 
@@ -635,7 +688,7 @@ This PRD decomposes into a small ordered slice sequence. Each slice is a bounded
 
 1. **WI-4.2.3 — Quant Walker v2 implementation PRD** (this document; mirrors the WI-4.1.1 / WI-4.2.1 PRD-merge slice). Merges this PRD to `main` so downstream WIs can cite a stable contract.
 
-2. **WI-4.2.4 — Quant Walker v2 typed contracts.** Add src/walkers/quant/contracts.py (or equivalent module) defining `QuantInterpretation`, `ChangeKind`, `SignificanceLevel`, `ConfidenceLevel`, `QuantCaveatCode`, `InvestigationHint`, and the `QUANT_WALKER_VERSION` constant. Add typed-contract construction tests (frozen, `extra="forbid"`, enum membership). No behavior change to `summarize_change` in this slice; the walker still imports the new types but `summarize_change` continues to return `RiskChangeProfile | ServiceError` until WI-4.2.5. (This separation lets the typed contract review happen before the inference-rule review.) Planned path only until WI-4.2.4 merges.
+2. **WI-4.2.4 — Quant Walker v2 typed contracts.** Done (PR #193). Added `src/walkers/quant/contracts.py`, defining `QuantInterpretation`, `ChangeKind`, `SignificanceLevel`, `ConfidenceLevel`, `QuantCaveatCode`, `InvestigationHint`, and added the `QUANT_WALKER_VERSION` constant in `src/walkers/quant/walker.py`. Added typed-contract construction tests (frozen, `extra="forbid"`, enum membership). No behavior change to `summarize_change` in this slice; `summarize_change` continues to return `RiskChangeProfile | ServiceError` until WI-4.2.5. (This separation lets the typed contract review happen before the inference-rule review.)
 
 3. **WI-4.2.5 — Quant Walker v2 interpretive logic.** Update `src/walkers/quant/walker.py` to compute `QuantInterpretation` per the inference rules in this PRD; widen the return type annotation; update existing v1 parity tests to dereference `.risk_change_profile`. Add the full inference-rule test matrix per "Test intent". Telemetry is added in the next slice to keep this slice reviewable.
 
@@ -689,4 +742,4 @@ The following are **not** open questions because they are explicitly closed in t
 - The downstream consumer contract section is sufficient for the PRD-5.1-v2 author to specify Quant Walker routing without further negotiation with this PRD's author.
 - Hierarchy localization, multi-function delegation, batch invocation, and narrative output remain explicitly out of scope; the deferral rationale and v3 trigger are recorded.
 - Single entry point preserved: `summarize_change` over `get_risk_change_profile` — no `summarize_summary` / `summarize_delta` / `summarize_history` added in v2.
-- Backtick-wrapped repository paths in this PRD all exist on `main` as of WI-4.2.2 merge (PR #168) — `src/walkers/quant/`, `src/walkers/quant/walker.py`, `src/walkers/quant/__init__.py`, `src/walkers/data_controller/`, `src/walkers/README.md`, `src/modules/risk_analytics/`, `src/modules/risk_analytics/contracts/`, `src/modules/risk_analytics/fixtures/`, `src/shared/`, `src/shared/telemetry/`, all `docs/...` paths — consistent with reference-integrity and registry-alignment checks. The planned src/walkers/quant/contracts.py module (WI-4.2.4) is named in prose only where it does not yet exist on `main` (no backticks), matching PRD-4.2 v1 planned-component discipline.
+- Backtick-wrapped repository paths in this PRD all exist on `main` as of WI-4.2.4 merge (PR #193) — `src/walkers/quant/`, `src/walkers/quant/walker.py`, `src/walkers/quant/contracts.py`, `src/walkers/quant/__init__.py`, `src/walkers/data_controller/`, `src/walkers/README.md`, `src/modules/risk_analytics/`, `src/modules/risk_analytics/contracts/`, `src/modules/risk_analytics/fixtures/`, `src/shared/`, `src/shared/telemetry/`, all `docs/...` paths — consistent with reference-integrity and registry-alignment checks.
