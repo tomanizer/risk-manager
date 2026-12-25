@@ -7,6 +7,7 @@
 ## Blocker
 
 - Quant Walker v2 must first return `QuantInterpretation` on `main` so telemetry can be wired against the settled public output and status mapping.
+- WI-4.2.5 itself waits for the PRD-4.2-v2 handoff contract (5c40a8e) and a human methodology decision.
 
 **Owner:** Coding Agent completes WI-4.2.5 -> human merge -> PM moves this WI to `ready/`.
 
@@ -48,6 +49,7 @@ Adopt the shared telemetry contract for Quant Walker v2 by emitting one structur
 - Replay-determinism test suite
 - New status strings or module-local status-to-log-level mapping
 - Orchestrator telemetry or any `agent_runtime` coupling
+- An event from `QuantInterpretation.validate_for_handoff()`, or any change to that method
 - New fixtures or upstream service behavior changes
 
 ## Dependencies
@@ -64,13 +66,15 @@ Canon (not WI-gated):
 
 ## Target area
 
-- `src/walkers/quant/walker.py`
+- `src/walkers/quant/walker.py`. No change to `contracts.py`.
 - `tests/unit/walkers/quant/`
 - `docs/shared_infra/adoption_matrix.md`
 
 ## Acceptance criteria
 
-- Every `summarize_change` invocation emits exactly one structured `operation` event.
+- Every `summarize_change` invocation that returns a result emits exactly one structured `operation` event named `summarize_change`.
+- A call that raises `ValueError` emits no `summarize_change` event. The PRD defines no status for it, and `assess_integrity` behaves the same way.
+- `validate_for_handoff()` emits no event. The no-event test from WI-4.2.5 passes unchanged.
 - The emitted `operation` value is exactly `"summarize_change"`.
 - `status` equals `ServiceError.status_code` on error paths and `risk_change_profile.status.value` on `QuantInterpretation` paths.
 - `change_kind`, `significance`, and `confidence` are present and populated on `QuantInterpretation` paths.
@@ -85,6 +89,17 @@ Canon (not WI-gated):
 - Mirror the `data_controller` walker telemetry pattern: configure operation logging, invoke `summarize_change`, capture the structured payload, and assert operation name, status, context fields, and conditional quant fields.
 - Add an autouse fixture to reset shared operation logging defaults around each quant telemetry test.
 - Verify payload discipline by asserting no extra narrative or full typed-object payload is logged.
+- Count events by operation name. The upstream service writes its own `get_risk_change_profile` event to the same logger.
+- Cover an `OK` result, a `DEGRADED` result, a `ServiceError` and a request-validation `ValueError`.
+- Use the default risk fixtures or test-local packs. Do not import scripts.daily_var_fixtures.
+
+## Candidate implementation
+
+Reference only: commit 46f1a5c on codex/daily-var-attribution (3dc2e89).
+
+- **Reuse:** the `emit_operation` call in `walker.py`, and the exact-payload assertions in the quant telemetry test.
+- **Change:** build the three test cases locally instead of with `build_case`. Apply the call to the merged WI-4.2.5 walker, without the percentage tolerance.
+- **Adoption matrix:** 46f1a5c was written after the Time Series telemetry commit, so its row also names `time_series` (WI-4.3.4). List only walkers whose telemetry is on `main` when this item merges. Keep the Time Series entry if WI-4.3.4 merged first.
 
 ## Review focus
 
@@ -103,7 +118,7 @@ Coding Agent (after unblock)
 1. **Linked contract** - PRD-4.2-v2 is merged and WI-4.2.5 has landed the public `QuantInterpretation` behavior on `main`.
 2. **Scope clarity** - Telemetry wiring, telemetry tests, and adoption-matrix note update only.
 3. **Dependency clarity** - Interpretive logic is already stable; shared telemetry contract is already canonical.
-4. **Target location** - `src/walkers/quant/`, quant walker telemetry tests, and `docs/shared_infra/adoption_matrix.md` are explicit.
+4. **Target location** - `src/walkers/quant/walker.py`, quant walker telemetry tests, and `docs/shared_infra/adoption_matrix.md` are explicit.
 5. **Acceptance clarity** - Event count, payload fields, and status mapping are concrete and reviewable.
 6. **Test clarity** - caplog-style tests and logging reset behavior are explicit.
 7. **Evidence / replay** - Telemetry must not create a parallel evidence surface or log full typed payloads.

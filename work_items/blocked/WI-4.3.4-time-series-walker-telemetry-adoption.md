@@ -6,7 +6,7 @@
 
 ## Blocker
 
-- WI-4.3.3 must be merged on `main` before telemetry adoption starts.
+- WI-4.3.3 must be merged on `main` before telemetry adoption starts. WI-4.3.3 itself waits for WI-4.3.2 and the PRD-4.3 handoff contract (5c40a8e).
 
 **Owner:** PM / Coordination Agent promotes this slice to `ready/` after WI-4.3.3 merges.
 
@@ -37,12 +37,14 @@ Adopt shared telemetry for the Time Series Walker v1 and update the shared-infra
 - Use shared telemetry helpers for status-to-level behavior; do not invent module-local status mapping.
 - Emit only low-cardinality payload fields allowed by PRD-4.3.
 - Do not include `RiskChangeProfile`, raw fixture payloads, or large typed model dumps in telemetry.
+- Include `walker_version`, taken from `WALKER_VERSION`, in the event as PRD-4.3 requires.
 - Add telemetry tests proving success, `ServiceError`, and validation-error behavior.
 - Extend `docs/shared_infra/adoption_matrix.md` `src/walkers/` row Notes to mention Time Series Walker telemetry coverage with WI-4.3.4.
 
 ## Out of scope
 
 - Changing Time Series Walker classification semantics
+- An event from `TimeSeriesAssessment.validate_for_handoff()`, or any change to that method
 - Adding new telemetry infrastructure or adapters
 - Adding metrics beyond the single PRD-4.3 operation event
 - Changing adoption matrix row status
@@ -69,13 +71,16 @@ Canon:
 
 ## Target area
 
-- `src/walkers/time_series/walker.py` <!-- drift-ignore -->
+- `src/walkers/time_series/walker.py` <!-- drift-ignore --> (no change to the contracts module)
 - `tests/unit/walkers/time_series/` <!-- drift-ignore -->
 - `docs/shared_infra/adoption_matrix.md`
 
 ## Acceptance criteria
 
 - `assess_time_series` emits the PRD-4.3 telemetry operation using `src.shared.telemetry.emit_operation`.
+- Each call that returns a result emits exactly one `assess_time_series` event.
+- A call that raises `ValueError`, for an invalid request or a non-finite score, emits no `assess_time_series` event. The PRD states this for the score and defines no status for an invalid request.
+- `validate_for_handoff()` emits no event. The no-event tests from WI-4.3.3 pass unchanged.
 - Telemetry status mapping follows shared telemetry helpers and PRD-4.3.
 - Telemetry payload contains only low-cardinality context fields allowed by the PRD.
 - No `RiskChangeProfile` payload, raw series, or typed model dump is emitted.
@@ -88,7 +93,17 @@ Canon:
 - Use the existing operation logging / telemetry test pattern to capture emitted events.
 - Assert event name, status, level/status behavior, and low-cardinality payload fields.
 - Assert no full `RiskChangeProfile` or raw model payload is present.
-- Assert error paths emit the expected status without swallowing or rewrapping errors.
+- Assert returned `ServiceError` paths emit the expected status, and raised errors propagate without an `assess_time_series` event.
+- Count events by operation name. The upstream service writes its own `get_risk_change_profile` event to the same logger.
+- Use the default risk fixtures or test-local packs. Do not import scripts.daily_var_fixtures.
+
+## Candidate implementation
+
+Reference only: commit 54e8c43 on codex/daily-var-attribution (3dc2e89).
+
+- **Reuse:** the `emit_operation` call in `walker.py`, which builds the assessment before emitting, and the exact-payload assertions in the telemetry test.
+- **Change:** build the three test cases locally instead of with `build_case`, and add the non-finite score case.
+- **Adoption matrix:** keep the Quant entry if WI-4.2.6 merged first. List only walkers whose telemetry is on `main` when this item merges.
 
 ## Stop conditions
 

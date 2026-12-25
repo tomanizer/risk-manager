@@ -2,17 +2,49 @@
 
 ## Status
 
-**BLOCKED** - gated on WI-4.2.4 (typed contracts) merging on `main`.
+**BLOCKED** - waits for the reviewed handoff contract (spec commit 5c40a8e) to reach `main` and for the human methodology decision below. The typed-contract prerequisite, WI-4.2.4, is done (PR #193).
 
 ## Blocker
 
-- `QuantInterpretation` and the closed v2 walker vocabularies must exist on `main` before the behavior change lands so inference review happens against a stable typed contract.
+| Blocker | Owner | What clears it |
+| --- | --- | --- |
+| The handoff contract in PRD-4.2-v2 (5c40a8e) passed independent review but is not on `main` | Human | A human merges it, or explicitly approves stacking this work on it |
+| The percentage cutoff decision below is open | Human | A human answers it, and the answer is recorded here |
+| The PRD wording point below is open | PRD / Spec Author | The PRD states one reading |
 
-**Owner:** Coding Agent completes WI-4.2.4 -> human merge -> PM moves this WI to `ready/`.
+A PM or agent review clears neither human blocker.
+
+### Human methodology decision: moves of exactly 5% or 20%
+
+**Question:** should a move of exactly 5% or 20% in decimal terms count as reaching the cutoff, even when its recorded binary fraction falls just below it?
+
+**Default:** the accepted text. Compare the recorded `delta_pct` with `0.05` and `0.20` using `>=` and no tolerance. The default does not close the question. A human must answer before coding starts.
+
+The accepted rule treats equal decimal moves differently, depending on rounding. In these examples dispersion is wide enough that only the percentage test can fire, and the volatility regime is not `HIGH`:
+
+| Prior to current | Decimal move | Recorded `delta_pct` | Accepted rule |
+| --- | --- | --- | --- |
+| 100.0 to 105.0 | +5% | `0.05` | `MODERATE` |
+| 100.2 to 105.21 | +5% | `0.049999999999999906` | `LOW` |
+| 100.2 to 95.19 | -5% | `-0.05000000000000005` | `MODERATE` |
+| 100.0 to 120.0 | +20% | `0.2` | `HIGH` |
+| 100.2 to 120.24 | +20% | `0.19999999999999993` | `MODERATE` |
+| 100.2 to 80.16 | -20% | `-0.20000000000000007` | `HIGH` |
+
+- **No (accepted text):** no PRD change. Remove the candidate's tolerance.
+- **Yes:** the PRD / Spec Author must first change PRD-4.2-v2, including the size of any tolerance and the no-tolerance statements in "Interpretation consistency at handoff". Then recheck this item. The candidate's `5e-16` is not an accepted value.
+
+### PRD point: percentage test when dispersion is available
+
+The definitions of `first_order_material` and `first_order_high` are true when **at least one** of the standard-deviation and percentage tests passes. The sentence after each one says that the percentage "fallback applies when `rolling_std` is absent or zero". These disagree when `rolling_std` is positive. For example, a 6% move that is less than one standard deviation is `MODERATE` under the definition and `LOW` under the sentence.
+
+The candidate follows the definitions. The PRD must confirm one reading before coding. Do not choose one in code.
 
 ## Linked PRD
 
 `docs/prds/phase-2/PRD-4.2-quant-walker-v2.md`
+
+Governing sections: "Classification vocabularies and inference rules", "Interpretation consistency at handoff", and "Pattern for handoff tests" under "Test intent".
 
 Existing implementation on `main`: `src/walkers/quant/walker.py` currently delegates to the upstream service and returns `RiskChangeProfile | ServiceError`. Upstream service semantics: [`docs/prds/phase-1/PRD-1.1-risk-summary-service-v2.md`](docs/prds/phase-1/PRD-1.1-risk-summary-service-v2.md).
 
@@ -29,7 +61,7 @@ Existing implementation on `main`: `src/walkers/quant/walker.py` currently deleg
 
 ## Purpose
 
-Implement the Quant Walker v2 interpretive behavior: widen `summarize_change` to return `QuantInterpretation | ServiceError`, preserve upstream propagation rules, and encode every PRD-defined inference rule in a single focused behavior slice without mixing telemetry adoption.
+Implement the Quant Walker v2 interpretive behavior: widen `summarize_change` to return `QuantInterpretation | ServiceError`, preserve upstream propagation rules, and encode every PRD-defined inference rule in a single focused behavior slice without mixing telemetry adoption. Deliver the walker's own check that an interpretation agrees with the profile it carries.
 
 ## Scope
 
@@ -45,6 +77,8 @@ Implement the Quant Walker v2 interpretive behavior: widen `summarize_change` to
   - `caveats`
   - `investigation_hints`
   - `walker_version`
+- Add `QuantInterpretation.validate_for_handoff(self) -> None` in `src/walkers/quant/contracts.py`, per "Interpretation consistency at handoff".
+- Use one implementation of the inference rules for `summarize_change` and the method.
 - Update package exports only as needed for the widened public surface.
 - Add or update unit tests covering the reachable inference-rule matrix and the v2 contract migration of the existing parity tests.
 
@@ -55,18 +89,20 @@ Implement the Quant Walker v2 interpretive behavior: widen `summarize_change` to
 - Replay-focused two-invocation equality suite
 - New fixtures, new upstream service statuses, or any change to `risk_analytics` semantics
 - Orchestrator wiring or PRD-5.1-v2 implementation
+- Any change to `QuantInterpretation` fields, vocabularies, construction behavior or `QUANT_WALKER_VERSION`, which stays `v2.0.0`
+- Checking or recalculating the profile's own figures, which WI-1.1.13 owns
+- A percentage tolerance, unless the PRD changes after the human decision
 
 ## Dependencies
 
-Blocking:
-
-- WI-4.2.4-quant-walker-v2-typed-contracts
-
 Merged prerequisites:
 
+- WI-4.2.4-quant-walker-v2-typed-contracts (PR #193)
 - WI-4.2.3-quant-walker-v2-implementation-prd
 - WI-4.2.2-quant-walker-delegate-slice
 - PRD-1.1-v2 implementation already stable on `main`
+
+Not dependencies: WI-1.1.12, WI-1.1.13 and WI-5.1.5.
 
 Canon (not WI-gated):
 
@@ -77,7 +113,8 @@ Canon (not WI-gated):
 ## Target area
 
 - `src/walkers/quant/walker.py`
-- `src/walkers/quant/__init__.py`
+- `src/walkers/quant/contracts.py`, for `validate_for_handoff()` only
+- `src/walkers/quant/__init__.py`, only if exports must change
 - `tests/unit/walkers/quant/`
 - `tests/unit/walkers/quant/test_summarize_change_parity.py`
 
@@ -91,20 +128,75 @@ Canon (not WI-gated):
 - `change_kind`, `significance`, `confidence`, `caveats`, and `investigation_hints` are computed exactly per PRD-4.2-v2 inference rules using only typed upstream fields.
 - `caveats` and `investigation_hints` are deduplicated and returned in lexicographic ascending order.
 - No private `risk_analytics` internals are imported.
-- Unit tests cover the maximal reachable rule matrix for all five interpretive outputs using existing fixtures.
-- Tests explicitly cover reachable `SummaryStatus` values on `main`: `OK`, `DEGRADED`, `MISSING_COMPARE`, and `MISSING_HISTORY`.
+- Unit tests cover every rule branch for all five interpretive outputs, using existing fixtures or test-local profiles and packs.
+- Tests cover `OK`, `DEGRADED` and `MISSING_COMPARE` profiles returned by the service, and a directly constructed `MISSING_HISTORY` profile.
+
+Handoff check:
+
+- `validate_for_handoff()` takes no arguments and returns `None` for every interpretation returned by `summarize_change`, directly and after `model_validate_json`. The reloaded object equals the original.
+- It raises `ValueError` for any disagreement in `change_kind`, `significance`, `confidence`, the complete ordered `caveats`, the complete ordered `investigation_hints`, or `walker_version` against the current `QUANT_WALKER_VERSION`.
+- It raises `ValueError` for an undeclared attribute on the interpretation or on any model nested in it. Model equality ignores these, so equality alone does not meet this criterion.
+- It repairs, sorts and changes nothing. It calls no service or walker entry point and emits no event.
+- Thresholds, precedence and vocabulary mappings exist once in the package.
+- An inconsistent interpretation can still be constructed.
 
 ## Test intent
 
 - Use table-driven tests that map each reachable fixture-backed scenario to the expected `ChangeKind`, `SignificanceLevel`, `ConfidenceLevel`, `QuantCaveatCode` tuple, and `InvestigationHint` tuple.
 - Retain explicit service-error and `ValueError` propagation assertions so the v2 widening does not regress v1 error semantics.
 - Keep the test matrix reviewable: each row should be traceable back to a named PRD rule clause.
+- Build test-local `RiskChangeProfile` objects or in-memory packs, or use the risk fixtures on `main`. Do not import scripts.daily_var_fixtures, which belongs to WI-5.1.5.
+
+### Status reachability
+
+| Status | Source in tests |
+| --- | --- |
+| `OK` | Service. The default pack has at most six dates, so both volatility fields are `INSUFFICIENT_HISTORY`. Use a longer test-local pack or a constructed profile for `HIGH` confidence. |
+| `DEGRADED` | Service |
+| `MISSING_COMPARE` | Service, on the first calendar date (2026-01-02 in the default pack). For the default request, a missing observation on an existing prior date is also a gap in the window. The status is then `DEGRADED`, and the caveat is `PROFILE_DEGRADED` and not `COMPARE_POINT_MISSING`. Test both cases. |
+| `MISSING_HISTORY` | Constructed profile only. The service cannot currently return it, because the current observation exists. |
+
+Also cover `INSUFFICIENT_HISTORY` on each volatility field alone, `previous_value` of null and of zero, and all three service errors.
+
+### Handoff tests
+
+1. Acceptance, live and reloaded from JSON, for each status in the table above.
+2. Rejection of a change to each of `change_kind`, `significance`, `confidence` and `walker_version`.
+3. Rejection of a missing, extra, repeated and reordered code, in `caveats` and separately in `investigation_hints`.
+4. Rejection of an undeclared attribute such as `cause`, added with `model_copy(update=...)` to the interpretation, to its profile and to the profile's `node_ref`.
+5. Values just below, at and just above `0.05` and `0.20`, with both signs, showing that no tolerance is applied. Isolate the percentage test from the standard-deviation test and the `HIGH` regime rule. Include the examples in the decision table.
+6. A `DEGRADED` profile and its interpretation rewritten together as `OK`. This passes, and the test records the limit in "What the check does not prove".
+7. No service call, walker entry-point call or `operation` event during the check, and the object is unchanged. Capture events through the shared logger, because this slice has no `emit_operation` in the walker to patch. The same test must pass in WI-4.2.6.
+
+If the human decision changes the cutoff rule, revise test 5 with the PRD.
+
+## Candidate implementation
+
+Reference only: branch codex/daily-var-attribution at 3dc2e89. Unmerged candidate code is not an accepted contract.
+
+| Commit | Content | Reuse |
+| --- | --- | --- |
+| 5b162f8 | Rules in `walker.py`, interpretation tests, migrated parity test | Reuse the rules, subject to the PRD point, and the parity test. Change the tests as below. |
+| 8645447 | `5e-16` percentage tolerance and its test | Do not take, unless the PRD changes after the human decision |
+| 87093be | `validate_for_handoff()` in `contracts.py` and its tests | Reuse the shared-rule structure. The method is incomplete. |
+
+Take the walker from these commits and not from the final file, which also contains the WI-4.2.6 telemetry.
+
+Changes needed:
+
+1. Remove the tolerance constant, its use and the test of binary noise at decimal cutoffs.
+2. Reject undeclared attributes. A probe at 3dc2e89 added `cause` to the interpretation, its profile and the profile's `node_ref`. The method accepted all three.
+3. Replace every use of scripts.daily_var_fixtures in the interpretation tests with test-local data.
+4. Extend the handoff tests. The candidate tests one or two changed values per field. It lacks JSON reload, missing caveats, extra hints, repeated and reordered codes, `walker_version`, undeclared attributes and the consistent rewrite.
+5. Capture events through the shared logger. The candidate patches `emit_operation` in the walker, which does not exist until WI-4.2.6.
 
 ## Review focus
 
 - Rule fidelity to PRD-4.2-v2 without hidden thresholds or new semantics
 - Preservation of upstream error propagation and request-validation behavior
-- Narrow slice discipline: interpretive logic only, no telemetry or adoption-matrix work mixed in
+- One implementation of the rules, with undeclared attributes rejected at every nesting level
+- No claim that the check proves authenticity, cause or correct figures
+- Narrow slice discipline: interpretive logic and its handoff check only, no telemetry or adoption-matrix work mixed in
 
 ## Suggested agent
 
@@ -112,19 +204,18 @@ Coding Agent (after unblock)
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-*Blocked until WI-4.2.4 completes; when unblocked, all must hold:*
-
-1. **Linked contract** - PRD-4.2-v2 and the merged WI-4.2.4 typed contracts are on `main`.
-2. **Scope clarity** - Interpretive logic and rule-matrix tests only; telemetry remains out of scope.
-3. **Dependency clarity** - Contract surface is stable; upstream `risk_analytics` semantics are already stable.
-4. **Target location** - `src/walkers/quant/` and the specific quant walker test files are explicit.
-5. **Acceptance clarity** - Success-path transformation, error propagation, and rule-coverage expectations are concrete.
-6. **Test clarity** - Table-driven unit tests and parity-test migration are explicit.
-7. **Evidence / replay** - Upstream replay metadata remains nested on `risk_change_profile`; no parallel evidence surface is introduced.
-8. **Decision closure** - PRD-4.2-v2 fully closes the inference rules and vocabularies needed for this slice.
-9. **Shared infra** - Shared infra canon is linked; telemetry adoption is explicitly deferred to WI-4.2.6.
+1. **Linked contract** - Fails until the handoff contract is merged or approved for stacking by a human.
+2. **Scope clarity** - Met. Interpretive logic, the handoff check and their tests; telemetry remains out of scope.
+3. **Dependency clarity** - Work-item dependencies are done. The spec merge is open.
+4. **Target location** - Met.
+5. **Acceptance clarity** - Met for the handoff check. The percentage rule waits for the two open points.
+6. **Test clarity** - Met, except the cutoff expectations if the rule changes.
+7. **Evidence / replay** - Met. Upstream replay metadata remains nested on `risk_change_profile`; no parallel evidence surface is introduced.
+8. **Decision closure** - Fails. One human methodology decision and one PRD point are open.
+9. **Shared infra** - Met. Shared infra canon is linked; telemetry adoption is deferred to WI-4.2.6.
 
 ## Residual notes for PM / downstream
 
 - This is the gating implementation slice for PRD-5.1-v2 coding work because it makes the typed Quant Walker output exist on `main`.
 - Keep telemetry adoption separated so review can focus on inference correctness first.
+- WI-5.1.6 consumes `validate_for_handoff()` after WI-4.2.7.
