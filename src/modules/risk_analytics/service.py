@@ -252,7 +252,6 @@ def get_risk_summary(
         raise ValueError("compare_to_date must be on or before as_of_date")
 
     index = _resolve_fixture_index(fixture_index)
-    pack = index.pack
 
     if _resolve_measure_status(measure_type, index) is not None:
         result = ServiceError(
@@ -313,6 +312,35 @@ def get_risk_summary(
         )
         return result
 
+    summary = _resolved_summary(node_ref, measure_type, current_snapshot, current_row, index, compare_to_date, lookback_window, require_complete)
+    _emit_risk_operation(
+        "get_risk_summary",
+        status=_status_string(summary),
+        start_time=start_time,
+        node_ref=node_ref,
+        measure_type=measure_type,
+        as_of_date=as_of_date,
+        compare_to_date=summary.compare_to_date,
+        lookback_window=lookback_window,
+        snapshot_id=snapshot_id,
+        history_points_used=summary.history_points_used,
+    )
+    return summary
+
+
+def _resolved_summary(
+    node_ref: NodeRef,
+    measure_type: MeasureType,
+    current_snapshot: FixtureSnapshot,
+    current_row: FixtureRow,
+    index: FixtureIndex,
+    compare_to_date: date | None,
+    lookback_window: int,
+    require_complete: bool,
+) -> RiskSummary:
+    """Calculate the first-order facts after successful request resolution."""
+    pack = index.pack
+    as_of_date = current_snapshot.as_of_date
     resolved_compare_date, compare_snapshot, compare_reasons = _resolve_compare_context(
         as_of_date=as_of_date,
         compare_to_date=compare_to_date,
@@ -396,7 +424,7 @@ def get_risk_summary(
         previous_value=previous_value,
     )
 
-    summary = RiskSummary(
+    return RiskSummary(
         node_ref=node_ref,
         node_level=node_ref.node_level,
         hierarchy_scope=node_ref.hierarchy_scope,
@@ -420,19 +448,6 @@ def get_risk_summary(
         service_version=pack.service_version,
         generated_at=_deterministic_generated_at(current_snapshot.as_of_date),
     )
-    _emit_risk_operation(
-        "get_risk_summary",
-        status=_status_string(summary),
-        start_time=start_time,
-        node_ref=node_ref,
-        measure_type=measure_type,
-        as_of_date=as_of_date,
-        compare_to_date=summary.compare_to_date,
-        lookback_window=lookback_window,
-        snapshot_id=snapshot_id,
-        history_points_used=summary.history_points_used,
-    )
-    return summary
 
 
 def get_risk_delta(
@@ -701,6 +716,24 @@ def get_risk_history(
         )
         return series
 
+    series = _history_for_window(node_ref, measure_type, start_date, end_date, index, require_complete)
+    _emit_risk_history_operation(
+        start_time=start_time,
+        node_ref=node_ref,
+        measure_type=measure_type,
+        start_date=start_date,
+        end_date=end_date,
+        snapshot_id=snapshot_id,
+        series=series,
+    )
+    return series
+
+
+def _history_for_window(
+    node_ref: NodeRef, measure_type: MeasureType, start_date: date, end_date: date, index: FixtureIndex, require_complete: bool
+) -> RiskHistorySeries:
+    """Resolve the available points and gaps from one pinned calendar."""
+    pack = index.pack
     expected_dates = _expected_dates(start_date, end_date, pack.calendar)
     points: list[RiskHistoryPoint] = []
     missing_dates: list[date] = []
@@ -732,7 +765,7 @@ def get_risk_history(
         )
 
     if not points:
-        series = RiskHistorySeries(
+        return RiskHistorySeries(
             node_ref=node_ref,
             measure_type=measure_type,
             start_date=start_date,
@@ -742,16 +775,6 @@ def get_risk_history(
             status_reasons=("NO_RETURNABLE_POINTS_IN_RANGE",),
             service_version=pack.service_version,
         )
-        _emit_risk_history_operation(
-            start_time=start_time,
-            node_ref=node_ref,
-            measure_type=measure_type,
-            start_date=start_date,
-            end_date=end_date,
-            snapshot_id=snapshot_id,
-            series=series,
-        )
-        return series
 
     status = SummaryStatus.OK
     status_reasons: list[str] = []
@@ -771,7 +794,7 @@ def get_risk_history(
         else:
             status_reasons.append(missing_reason)
 
-    series = RiskHistorySeries(
+    return RiskHistorySeries(
         node_ref=node_ref,
         measure_type=measure_type,
         start_date=start_date,
@@ -781,16 +804,6 @@ def get_risk_history(
         status_reasons=tuple(status_reasons),
         service_version=pack.service_version,
     )
-    _emit_risk_history_operation(
-        start_time=start_time,
-        node_ref=node_ref,
-        measure_type=measure_type,
-        start_date=start_date,
-        end_date=end_date,
-        snapshot_id=snapshot_id,
-        series=series,
-    )
-    return series
 
 
 # Volatility policy constants — VOLATILITY_RULES_V1.
@@ -863,6 +876,24 @@ def get_profile_dates(as_of_date: date, *, fixture_index: FixtureIndex) -> tuple
     if not dates:
         raise BusinessDayResolutionError(f"as_of_date {as_of_date.isoformat()} is not present in the supplied calendar")
     return dates
+
+
+def validate_profile_history(summary: RiskSummary, history: RiskHistorySeries, *, fixture_index: FixtureIndex) -> None:
+    """Check the default daily comparison and history against one pinned source.
+
+    Use the same pure builders as retrieval. No service calls or extra events.
+    """
+    node, measure = summary.node_ref, summary.measure_type
+    snapshot = fixture_index.get_snapshot(summary.snapshot_id)
+    row = fixture_index.get_row(summary.snapshot_id, node, measure)
+    if snapshot is None or snapshot.as_of_date != summary.as_of_date or row is None or _resolve_measure_status(measure, fixture_index) is not None:
+        raise ValueError("summary does not match the pinned target")
+    dates = get_profile_dates(summary.as_of_date, fixture_index=fixture_index)
+    expected = _resolved_summary(node, measure, snapshot, row, fixture_index, None, PROFILE_WINDOW_DAYS, False)
+    if any(getattr(summary, field) != getattr(expected, field) for field in RiskSummary.model_fields):
+        raise ValueError("summary disagrees with the pinned daily observations")
+    if history != _history_for_window(node, measure, dates[0], dates[-1], fixture_index, False):
+        raise ValueError("history does not match the pinned daily observations")
 
 
 def get_risk_change_profile(

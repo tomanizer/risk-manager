@@ -6,12 +6,13 @@ import json
 from datetime import date, timedelta
 from math import inf, isfinite, nan
 from sys import float_info
+from unittest.mock import patch
 
 import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
-from src.modules.risk_analytics import get_risk_change_profile, get_risk_delta, get_risk_history, get_risk_summary
+from src.modules.risk_analytics import get_risk_change_profile, get_risk_delta, get_risk_history, get_risk_summary, validate_profile_history
 from src.modules.risk_analytics.contracts import (
     RiskChangeProfile,
     RiskDelta,
@@ -126,6 +127,42 @@ def test_status_is_consistent_from_intake_to_profile(position, source):
             reason = ("COMPARE_POINT_DEGRADED:" if position == 1 else "CURRENT_POINT_DEGRADED:") + day
             assert reason in profile.status_reasons and reason in delta.status_reasons
     assert profile == get_risk_change_profile(*scope, anchor.as_of_date, **pins)
+    with patch("src.modules.risk_analytics.service.emit_operation") as emit:
+        validate_profile_history(summary, history, fixture_index=index)
+    emit.assert_not_called()
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_history_must_contain_every_available_observation_with_its_original_identity(missing):
+    data = _pack()
+    if missing:
+        del data["snapshots"][1]
+    index = RiskSummaryFixturePack.model_validate(data).build_index()
+    anchor = index.pack.snapshots[-1]
+    row = anchor.rows[0]
+    scope = row.node_ref, row.measure_type
+    summary = get_risk_summary(*scope, anchor.as_of_date, fixture_index=index)
+    history = get_risk_history(*scope, index.pack.calendar[0], anchor.as_of_date, fixture_index=index)
+    validate_profile_history(summary, history, fixture_index=index)
+    first, *rest = history.points
+    for points in (
+        rest,
+        (first, first, *rest),
+        (first.model_copy(update={"snapshot_id": "foreign"}), *rest),
+        (first.model_copy(update={"value": first.value + 1}), *rest),
+        (first.model_copy(update={"status": SummaryStatus.DEGRADED}), *rest),
+    ):
+        with pytest.raises(ValueError, match="history"):
+            validate_profile_history(summary, history.model_copy(update={"points": tuple(points)}), fixture_index=index)
+    for changes in (
+        {"snapshot_id": "foreign"},
+        {"service_version": "other"},
+        {"history_points_used": 99},
+        {"compare_to_date": None},
+        {"rolling_mean": 0},
+    ):
+        with pytest.raises(ValueError, match="summary"):
+            validate_profile_history(summary.model_copy(update=changes), history, fixture_index=index)
 
 
 @pytest.mark.parametrize("operation", [get_risk_summary, get_risk_delta, get_risk_change_profile])
