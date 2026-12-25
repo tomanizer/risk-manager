@@ -1,10 +1,10 @@
 """Public contract and invariants for Time Series Walker v1."""
 
-import logging
 from datetime import UTC, date, datetime
 from enum import StrEnum
 from inspect import signature
 from typing import get_type_hints
+from unittest.mock import patch
 
 import pytest
 from pydantic import ValidationError
@@ -19,9 +19,7 @@ from src.modules.risk_analytics.contracts import (
     VolatilityChangeFlag,
     VolatilityRegime,
 )
-from src.modules.risk_analytics.fixtures import build_fixture_index
 from src.shared import ServiceError
-from src.shared.telemetry import LOGGER_NAME, StdlibLoggerAdapter, configure_operation_logging
 from src.walkers.time_series import (
     WALKER_VERSION,
     OutlierFlag,
@@ -175,23 +173,19 @@ def test_closed_vocabulary(enum, values):
     assert {name: member.value for name, member in enum.__members__.items()} == {v: v for v in values.split()}
 
 
-def test_entry_point_has_no_behavior(caplog):
-    """The service logs every completed call, so an empty log rules out delegation and telemetry."""
-    configure_operation_logging(enabled=True, logger=StdlibLoggerAdapter(LOGGER_NAME))
-    caplog.set_level(logging.INFO, logger=LOGGER_NAME)
-    node = NodeRef(
-        hierarchy_scope=HierarchyScope.TOP_OF_HOUSE,
-        legal_entity_id=None,
-        node_level=NodeLevel.FIRM,
-        node_id="FIRM_GRP",
-        node_name="Firm Group",
-    )
-    request = dict(node_ref=node, measure_type=MeasureType.VAR_1D_99, as_of_date=date(2026, 1, 2), fixture_index=build_fixture_index())
+def test_pinned_profile_replays_the_expected_assessment(fields):
+    profile = fields["risk_change_profile"]
+    expected = TimeSeriesAssessment(**fields)
+    for _ in range(2):
+        with patch("src.walkers.time_series.walker.get_risk_change_profile", autospec=True, return_value=profile) as service:
+            result = assess_time_series(profile.node_ref, profile.measure_type, profile.as_of_date, snapshot_id=profile.snapshot_id)
+        service.assert_called_once_with(profile.node_ref, profile.measure_type, profile.as_of_date, None, 60, False, profile.snapshot_id, None)
+        assert result == expected
+        assert result.model_dump() == expected.model_dump()
+        assert result.risk_change_profile is profile
 
-    assert isinstance(get_risk_change_profile(**request), RiskChangeProfile)
-    assert caplog.records
-    caplog.clear()
 
-    with pytest.raises(NotImplementedError):
-        assess_time_series(**request)
-    assert not caplog.records
+@pytest.mark.parametrize("bad", [float("inf"), float("-inf"), float("nan")])
+def test_non_finite_score_rejected(fields, bad):
+    with pytest.raises(ValidationError, match="current_z_score"):
+        TimeSeriesAssessment(**{**fields, "current_z_score": bad})

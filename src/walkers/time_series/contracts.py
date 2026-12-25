@@ -6,7 +6,7 @@ from datetime import date, datetime
 from enum import StrEnum
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 from src.modules.risk_analytics import RiskChangeProfile
 from src.modules.risk_analytics.contracts import MeasureType, NodeRef, VolatilityChangeFlag, VolatilityRegime
@@ -55,9 +55,10 @@ class TimeSeriesCaveatCode(StrEnum):
 class TimeSeriesAssessment(BaseModel):
     """Walker interpretation carrying its upstream ``RiskChangeProfile`` as evidence.
 
-    Construction enforces only the PRD-4.3 mirrored-field invariants and a non-empty
-    ``walker_version``. It does not check that the interpretive fields follow from the
-    profile. ``trend_assessment`` describes a level relative to baseline, not a slope.
+    Construction enforces only the PRD-4.3 mirrored-field invariants, a null or finite
+    score and a non-empty ``walker_version``. It does not check that the interpretive
+    fields follow from the profile. ``trend_assessment`` describes a level
+    relative to baseline, not a slope.
     """
 
     model_config = ConfigDict(extra="forbid", frozen=True)
@@ -71,7 +72,7 @@ class TimeSeriesAssessment(BaseModel):
     volatility_regime: VolatilityRegime
     volatility_direction: VolatilityChangeFlag
     regime_change_signal: RegimeChangeSignal
-    current_z_score: float | None
+    current_z_score: float | None = Field(allow_inf_nan=False)
     confidence: TimeSeriesConfidence
     caveat_codes: tuple[TimeSeriesCaveatCode, ...] = ()
     risk_change_profile: RiskChangeProfile
