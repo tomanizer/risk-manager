@@ -27,21 +27,22 @@ Public entry point under test: `src/walkers/quant/walker.py` via `from src.walke
 
 ## Purpose
 
-Add the focused replay-determinism test suite for Quant Walker v2 so the public `summarize_change` entry point is proven stable across repeated identical invocations over the reachable upstream status surface.
+Add the focused replay-determinism test suite for Quant Walker v2 so the public `summarize_change` entry point is proven stable across repeated identical invocations over the contracted upstream status surface.
 
 ## Scope
 
 - Add replay-style equality tests that invoke `summarize_change` twice with identical arguments and identical fixture-index state and assert equal `QuantInterpretation` outputs.
-- Cover the reachable upstream `SummaryStatus` surface on `main`, including representative `OK`, `DEGRADED`, `MISSING_COMPARE`, and `MISSING_HISTORY` outcomes.
-- Cover both reachable `INSUFFICIENT_HISTORY` volatility-field paths called out by the PRD.
+- Cover `OK`, `DEGRADED` and `MISSING_COMPARE` results from the service.
+- Cover `MISSING_HISTORY` with a constructed profile returned by a patched upstream call. The service cannot currently return this status.
+- Cover both `INSUFFICIENT_HISTORY` volatility fields.
 - Assert `walker_version` is identical across repeated invocations.
 
 ## Out of scope
 
 - Any new implementation logic in `src/walkers/quant/` unless a minimal public-surface import fix is strictly required for the test to execute
 - Telemetry assertions or adoption-matrix changes
-- New fixtures or fixture-index extensions
-- Re-testing the full inference-rule matrix already owned by WI-4.2.5
+- New fixture files or fixture-index extensions. In-memory packs local to the tests are allowed.
+- Re-testing the full inference-rule matrix or `validate_for_handoff()`, both owned by WI-4.2.5
 
 ## Dependencies
 
@@ -65,8 +66,8 @@ Canon (not WI-gated):
 ## Acceptance criteria
 
 - Two identical invocations of `summarize_change` over the same success scenario produce field-for-field equal `QuantInterpretation` outputs.
-- The replay suite covers representative reachable scenarios for `OK`, `DEGRADED`, `MISSING_COMPARE`, and `MISSING_HISTORY`.
-- The replay suite covers both reachable `INSUFFICIENT_HISTORY` volatility-field paths identified in PRD-4.2-v2.
+- The replay suite covers service results for `OK`, `DEGRADED` and `MISSING_COMPARE`, and a constructed upstream profile for `MISSING_HISTORY`. The test states that this last case is not a fixture replay.
+- The replay suite covers `INSUFFICIENT_HISTORY` on both volatility fields, and on `volatility_change_flag` alone.
 - `walker_version` is equal across repeated invocations for every tested scenario.
 - No new fixture files or fixture-index extensions are introduced.
 - No inference-rule behavior changes are mixed into this WI.
@@ -74,14 +75,24 @@ Canon (not WI-gated):
 
 ## Test intent
 
-- For each selected fixture-backed scenario, build or load the existing fixture index once, call `summarize_change` twice with identical inputs, and compare the two `QuantInterpretation` outputs with `==`.
+- For each selected fixture-backed scenario, build or load the fixture index once, call `summarize_change` twice with identical inputs, and compare the two `QuantInterpretation` outputs with `==`.
 - Keep scenario selection narrow and explicit so reviewers can see which upstream statuses and insufficient-history branches are locked by replay coverage.
 - Use the public entry point only; do not test private helpers.
+- Use the default risk fixtures or test-local packs. Do not import scripts.daily_var_fixtures.
+- `MISSING_COMPARE`, and so `COMPARE_POINT_MISSING`, comes from the first calendar date. For the default request, a missing observation on an existing prior date gives `DEGRADED`.
+- From the service, an insufficient regime always comes with an insufficient change flag, because both need 20 valid points. The flag alone is insufficient when at least 20 points are valid but fewer than five of the last ten dates are. Those gaps make the profile `DEGRADED`.
+
+## Candidate implementation
+
+Reference only: commit ab223ab on codex/daily-var-attribution (3dc2e89), one test file of 59 lines.
+
+- **Reuse:** the paired calls, the equality, JSON and version assertions, and the patched `MISSING_HISTORY` case.
+- **Change:** replace `build_case`, `RATES` and `MEASURE` from scripts.daily_var_fixtures with test-local packs, and add the case where only the change flag is insufficient.
 
 ## Review focus
 
 - Replay equality is asserted at the public walker boundary, not only at helper level.
-- Scenario coverage matches the PRD-named reachable status surface.
+- Scenario coverage matches the PRD status surface, and the constructed case is labelled as such.
 - This WI stays test-only and does not reopen implementation scope.
 
 ## Suggested agent
@@ -97,7 +108,7 @@ Coding Agent (after unblock)
 3. **Dependency clarity** - WI-4.2.5 and WI-4.2.6 are merged; public walker behavior is stable.
 4. **Target location** - Replay test file under `tests/unit/walkers/quant/` is explicit.
 5. **Acceptance clarity** - Repeated-invocation equality cases and required status coverage are concrete.
-6. **Test clarity** - Replay-style equality assertions over existing fixtures are explicit.
+6. **Test clarity** - Replay-style equality assertions and the source of each status are explicit.
 7. **Evidence / replay** - This WI directly verifies the PRD replay invariant at the walker boundary.
 8. **Decision closure** - No unresolved replay-design question remains; the PRD already defines the invariant and coverage intent.
 9. **Shared infra** - No shared-infra behavior changes occur in this slice.
