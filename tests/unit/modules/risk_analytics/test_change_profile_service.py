@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from src.modules.risk_analytics import get_risk_change_profile
+from src.modules.risk_analytics import PROFILE_WINDOW_DAYS, get_profile_dates, get_risk_change_profile
 from src.modules.risk_analytics.contracts import (
     HierarchyScope,
     MeasureType,
@@ -162,6 +162,71 @@ def _make_synthetic_index(
         snapshots=tuple(snapshots),
     )
     return FixtureIndex(pack)
+
+
+def test_profile_dates_use_exact_pinned_window_even_with_missing_snapshot() -> None:
+    pack = _make_synthetic_index([100.0] * 65).pack
+    index = pack.model_copy(update={"snapshots": pack.snapshots[:55] + pack.snapshots[56:]}).build_index()
+    anchor = pack.calendar[-1]
+    dates = get_profile_dates(anchor, fixture_index=index)
+    assert dates == pack.calendar[5:]
+    assert len(dates) == PROFILE_WINDOW_DAYS == 60
+    assert dates == get_profile_dates(anchor, fixture_index=index)
+    assert index.get_snapshot_by_date(dates[50]) is None
+    profile = get_risk_change_profile(_SYNTH_NODE, MeasureType.VAR_1D_99, anchor, fixture_index=index)
+    assert isinstance(profile, RiskChangeProfile)
+    assert profile.history_points_used == 59
+    assert f"MISSING_HISTORY_DATES:{dates[50]}" in profile.status_reasons
+
+
+def test_profile_dates_truncate_at_calendar_start_and_reject_unpinned_dates() -> None:
+    index = build_fixture_index()
+    assert get_profile_dates(D_02, fixture_index=index) == (D_02,)
+    assert get_profile_dates(D_08, fixture_index=index) == (D_02, D_05, D_06, D_08)
+    with pytest.raises(ValueError, match="not present in the supplied calendar"):
+        get_profile_dates(date(2026, 1, 7), fixture_index=index)
+
+
+@pytest.mark.parametrize("count", [59, 60, 61])
+def test_profile_dates_fill_at_the_sixtieth_calendar_date(count: int) -> None:
+    index = _make_synthetic_index([100.0] * count)
+    calendar = index.pack.calendar
+    dates = get_profile_dates(calendar[-1], fixture_index=index)
+    assert dates == calendar[max(0, count - 60) :]
+    profile = get_risk_change_profile(_SYNTH_NODE, MeasureType.VAR_1D_99, calendar[-1], fixture_index=index)
+    assert isinstance(profile, RiskChangeProfile)
+    assert profile.history_points_used == len(dates) == min(count, 60)
+
+
+@pytest.mark.parametrize("position", [2, -1], ids=["interior", "anchor"])
+@pytest.mark.parametrize("defect", ["row", "degraded", "snapshot"])
+def test_profile_dates_do_not_depend_on_observations(defect: str, position: int) -> None:
+    pack = _make_synthetic_index([100.0] * 10).pack
+    snapshots = list(pack.snapshots)
+    if defect == "snapshot":
+        del snapshots[position]
+    else:
+        change = {"rows": ()} if defect == "row" else {"is_degraded": True}
+        snapshots[position] = snapshots[position].model_copy(update=change)
+    index = pack.model_copy(update={"snapshots": tuple(snapshots)}).build_index()
+    assert get_profile_dates(pack.calendar[-1], fixture_index=index) == pack.calendar
+
+
+@pytest.mark.parametrize("outside", [date(2025, 12, 31), date(2026, 1, 7), date(2026, 1, 13)], ids=["before", "between", "after"])
+def test_profile_dates_reject_an_anchor_outside_the_calendar(outside: date) -> None:
+    with pytest.raises(ValueError) as raised:
+        get_profile_dates(outside, fixture_index=build_fixture_index())
+    assert raised.type.__name__ == "BusinessDayResolutionError"
+
+
+def test_profile_dates_emit_no_event(monkeypatch: pytest.MonkeyPatch) -> None:
+    events: list[object] = []
+    monkeypatch.setattr("src.modules.risk_analytics.service.emit_operation", lambda *args, **_: events.append(args))
+    index = build_fixture_index()
+    get_profile_dates(D_12, fixture_index=index)
+    assert events == []
+    get_risk_change_profile(desk_toh(), MeasureType.VAR_1D_99, D_12, fixture_index=index)
+    assert len(events) == 1  # The patch does observe real operations.
 
 
 # ---------------------------------------------------------------------------
