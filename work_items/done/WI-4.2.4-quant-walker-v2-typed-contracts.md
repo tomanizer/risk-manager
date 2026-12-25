@@ -2,11 +2,11 @@
 
 ## Status
 
-**READY** - PRD-4.2-v2 is merged on `main`; the v1 Quant Walker package and upstream `RiskChangeProfile` contract are already stable on `main`.
+**DONE** - Merged to `main` via [PR #193](https://github.com/tomanizer/risk-manager/pull/193) (2134d2a). The Quant Walker v2 typed contracts and `QUANT_WALKER_VERSION` are on `main`; `summarize_change` still returns the v1 union until WI-4.2.5.
 
 ## Blocker
 
-- None. PM can assign this slice to Coding Agent.
+- None. Work complete.
 
 ## Linked PRD
 
