@@ -5,7 +5,13 @@ from unittest.mock import patch
 import pytest
 
 from scripts.daily_var_fixtures import CALENDAR, MEASURE, RATES, build_case
-from src.modules.risk_analytics import get_profile_dates, get_risk_change_profile, get_risk_history, validate_saved_profile_history
+from src.modules.risk_analytics import (
+    get_profile_dates,
+    get_risk_change_profile,
+    get_risk_history,
+    validate_saved_profile_history,
+    validate_saved_profile_sources,
+)
 from src.modules.risk_analytics.fixtures import RiskSummaryFixturePack
 
 
@@ -75,3 +81,110 @@ def test_mixed_missing_and_degraded_dates_preserve_order():
         altered = which.model_copy(update={"status_reasons": tuple(reversed(which.status_reasons))})
         with pytest.raises(ValueError, match="reasons"):
             validate_saved_profile_history(altered if which is profile else profile, altered if which is history else history, profile_dates=dates)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"rolling_mean": None},
+        {"rolling_mean": 121},
+        {"rolling_min": 10},
+        {"rolling_max": 121},
+        {"rolling_std": -1},
+        {"rolling_std": None},
+        {"rolling_std": 0},
+        {"delta_abs": 20.00000000001},
+        {"delta_pct": 0.20000000001},
+        {"volatility_change_flag": "INSUFFICIENT_HISTORY"},
+        {"volatility_regime": "INSUFFICIENT_HISTORY"},
+    ],
+)
+def test_saved_baseline_and_deltas_must_match_the_observations(change):
+    profile, history, dates = _saved(build_case().risk)
+    # Standalone profiles allow rounding and defaults. A saved run must be exact.
+    altered = type(profile).model_validate({**profile.model_dump(), **change})
+    with pytest.raises(ValueError):
+        validate_saved_profile_history(altered, history, profile_dates=dates)
+
+
+def test_a_valid_point_outside_recorded_extrema_is_contradictory():
+    profile, history, dates = _saved(build_case().risk)
+    first = history.points[0].model_copy(update={"value": 50_000_000.0})
+    bad = history.model_copy(update={"points": (first, *history.points[1:])})
+    with pytest.raises(ValueError, match="bounds"):
+        validate_saved_profile_history(profile, bad, profile_dates=dates)
+
+
+@pytest.mark.parametrize("count", [0, 1, 2])
+def test_rolling_fields_match_valid_point_count(count):
+    data = build_case().risk.pack.model_dump(mode="json")
+    for day in data["snapshots"][:count]:
+        day["rows"][0]["value"] = 100
+    for day in data["snapshots"][count:]:
+        day["is_degraded"] = True
+        day["rows"][0]["value"] = 900
+    profile, history, dates = _saved(RiskSummaryFixturePack.model_validate(data).build_index())
+    validate_saved_profile_history(profile, history, profile_dates=dates)
+    assert profile.history_points_used == count
+    for key in ("rolling_mean", "rolling_min", "rolling_max", "rolling_std"):
+        bad = profile.model_copy(update={key: 1.0})
+        with pytest.raises(ValueError, match="rolling"):
+            validate_saved_profile_history(bad, history, profile_dates=dates)
+
+
+@pytest.mark.parametrize("units", [5, 6])
+def test_nonconstant_subnormal_values_can_have_a_zero_deviation(units):
+    data = build_case().risk.pack.model_dump(mode="json")
+    for day in data["snapshots"]:
+        day["rows"][0]["value"] = 2 * 5e-324
+    data["snapshots"][0]["rows"][0]["value"] = 0
+    data["snapshots"][-1]["rows"][0]["value"] = units * 5e-324
+    profile, history, dates = _saved(RiskSummaryFixturePack.model_validate(data).build_index())
+    assert (profile.rolling_std == 0) == (units == 5)
+    validate_saved_profile_history(profile, history, profile_dates=dates)
+    if units == 6:
+        with pytest.raises(ValueError, match="deviation"):
+            validate_saved_profile_history(profile.model_copy(update={"rolling_std": 0}), history, profile_dates=dates)
+
+
+def test_short_window_minimum_counts_dates_including_gaps():
+    data = build_case().risk.pack.model_dump(mode="json")
+    for day in data["snapshots"][-10:-4]:
+        day["rows"] = []
+    profile, history, dates = _saved(RiskSummaryFixturePack.model_validate(data).build_index())
+    validate_saved_profile_history(profile, history, profile_dates=dates)
+    assert profile.volatility_change_flag == "INSUFFICIENT_HISTORY"
+    altered = profile.model_copy(update={"volatility_change_flag": "STABLE"})
+    with pytest.raises(ValueError, match="availability"):
+        validate_saved_profile_history(altered, history, profile_dates=dates)
+
+
+def test_shared_sources_require_consistent_dates_and_ids_even_with_different_gaps():
+    profile, history, _ = _saved(build_case().risk)
+    gap_profile, gap_history, _ = _saved(build_case("history-gap").risk)
+    validate_saved_profile_sources(())
+    validate_saved_profile_sources(((profile, history), (gap_profile, gap_history)))
+    for index, new_id in [(1, "foreign"), (33, history.points[0].snapshot_id)]:
+        # Day 33 is absent from the first history. Only a reverse ID lookup can
+        # identify a conflict with that history when the second scope supplies it.
+        data = build_case().risk.pack.model_dump(mode="json")
+        data["snapshots"].pop(0)
+        data["snapshots"][index - 1]["snapshot_id"] = new_id
+        other, altered, dates = _saved(RiskSummaryFixturePack.model_validate(data).build_index())
+        validate_saved_profile_history(other, altered, profile_dates=dates)
+        with pytest.raises(ValueError, match="snapshot"):
+            validate_saved_profile_sources(((gap_profile, gap_history), (other, altered)))
+
+
+def test_missing_snapshot_cannot_coexist_with_a_missing_row_or_an_observed_value():
+    data = build_case().risk.pack.model_dump(mode="json")
+    full = _saved(build_case().risk)[:2]
+    data["snapshots"][-2]["rows"] = []
+    missing_row = _saved(RiskSummaryFixturePack.model_validate(data).build_index())[:2]
+    data["snapshots"].pop(-2)
+    missing_snapshot = _saved(RiskSummaryFixturePack.model_validate(data).build_index())[:2]
+    validate_saved_profile_sources((missing_row, full))
+    for present in (full, missing_row):
+        for pairs in ((present, missing_snapshot), (missing_snapshot, present)):
+            with pytest.raises(ValueError, match="snapshot"):
+                validate_saved_profile_sources(pairs)

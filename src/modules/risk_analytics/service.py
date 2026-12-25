@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import bisect
+import math
 import statistics
 from datetime import date, datetime, time, timezone
 from functools import lru_cache
@@ -915,6 +916,56 @@ def _saved_comparison_reasons(anchor: date, day: date | None, prior: RiskHistory
     return ((f"COMPARE_SNAPSHOT_NOT_FOUND:{day.isoformat()}",), (row_missing,), (degraded, row_missing))
 
 
+def _validate_saved_statistics(summary: RiskSummary, history: RiskHistorySeries, dates: tuple[date, ...]) -> None:
+    """Check recorded bounds and availability without estimating mean, deviation or volatility."""
+    valid = {p.date: p.value for p in history.points if p.status == SummaryStatus.OK}
+    count = len(valid)
+    low, high, mean, std = summary.rolling_min, summary.rolling_max, summary.rolling_mean, summary.rolling_std
+    if not valid:
+        if any(value is not None for value in (low, high, mean, std)):
+            raise ValueError("rolling fields require valid observations")
+    elif low is None or high is None or mean is None or not low <= mean <= high or low != min(valid.values()) or high != max(valid.values()):
+        raise ValueError("rolling bounds disagree with the mean or the valid observations")
+    if (std is None) != (count < 2):
+        raise ValueError("rolling deviation availability disagrees with the observation count")
+    if std is not None and low is not None and high is not None:
+        # With at most 60 observations a positive sample deviation can round to
+        # zero only within five increments of the smallest subnormal value.
+        if std < 0 or (low == high and std != 0) or (std == 0 and high - low > 5 * math.ulp(0.0)):
+            raise ValueError("rolling deviation contradicts the observed range")
+    if isinstance(summary, RiskChangeProfile):
+        short_count = sum(day in valid for day in dates[-_SHORT_WINDOW:])
+        regime_missing = count < _REGIME_MIN_BASELINE_POINTS
+        change_missing = count < _CHANGE_FLAG_MIN_BASELINE_POINTS or short_count < _CHANGE_FLAG_MIN_SHORT_POINTS
+        if (summary.volatility_regime == VolatilityRegime.INSUFFICIENT_HISTORY) != regime_missing or (
+            summary.volatility_change_flag == VolatilityChangeFlag.INSUFFICIENT_HISTORY
+        ) != change_missing:
+            raise ValueError("volatility availability disagrees with the valid observations")
+
+
+def validate_saved_profile_sources(evidence: tuple[tuple[RiskSummary, RiskHistorySeries], ...]) -> None:
+    """Check the common source pins of individually validated scopes, allowing scoped gaps."""
+    by_date: dict[date, str] = {}
+    by_id: dict[str, date] = {}
+    absent: set[date] = set()
+    missing_rows: set[date] = set()
+    for profile, history in evidence:
+        for point in history.points:
+            if (
+                by_date.setdefault(point.date, point.snapshot_id) != point.snapshot_id
+                or by_id.setdefault(point.snapshot_id, point.date) != point.date
+            ):
+                raise ValueError("risk snapshot ID and date must agree across all targets")
+        prior = profile.compare_to_date
+        if prior is not None and profile.previous_value is None:
+            if f"COMPARE_SNAPSHOT_NOT_FOUND:{prior.isoformat()}" in profile.status_reasons:
+                absent.add(prior)
+            else:
+                missing_rows.add(prior)
+    if absent.intersection(by_date) or absent.intersection(missing_rows):
+        raise ValueError("a missing comparison snapshot cannot be present for another target")
+
+
 def validate_saved_profile_history(summary: RiskSummary, history: RiskHistorySeries, *, profile_dates: tuple[date, ...]) -> None:
     """Check only internal consistency. This cannot authenticate the source pack."""
     dates = profile_dates
@@ -947,6 +998,8 @@ def validate_saved_profile_history(summary: RiskSummary, history: RiskHistorySer
     prior = points.get(prior_date) if prior_date else None
     if summary.compare_to_date != prior_date or (prior.value if prior else None) != summary.previous_value:
         raise ValueError("history does not match the comparison observation")
+    if (summary.delta_abs, summary.delta_pct) != _compute_delta_fields(current.value, prior.value if prior else None):
+        raise ValueError("recorded deltas must match the exact change between observations")
 
     degraded = [p.date for p in history.points if p.status == SummaryStatus.DEGRADED]
     missing = [day for day in dates if day not in points]
@@ -957,6 +1010,7 @@ def validate_saved_profile_history(summary: RiskSummary, history: RiskHistorySer
         expected = SummaryStatus.DEGRADED
     if summary.status != expected or summary.history_points_used != len(points) - len(degraded):
         raise ValueError("summary status or observation count disagrees with history")
+    _validate_saved_statistics(summary, history, dates)
 
     prefix = (f"CURRENT_POINT_DEGRADED:{current.date.isoformat()}",) if current.status == SummaryStatus.DEGRADED else ()
     comparisons = _saved_comparison_reasons(current.date, prior_date, prior)
