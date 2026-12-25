@@ -2,13 +2,7 @@
 
 ## Status
 
-**BLOCKED** - depends on WI-4.3.3 landing the implemented Time Series Walker entry point and classification logic.
-
-## Blocker
-
-- WI-4.3.3 must be merged on `main` before telemetry adoption starts. WI-4.3.3 itself waits for WI-4.3.2 and the PRD-4.3 handoff contract (5c40a8e).
-
-**Owner:** PM / Coordination Agent promotes this slice to `ready/` after WI-4.3.3 merges.
+**IN PROGRESS** on a stack. On 2026-12-25 the repository owner approved building this item on reviewed but unmerged code as well as specs. The branch carries the unmerged WI-4.3.3 code at `1bee298`, which includes WI-4.3.2. This is not merge approval of the result. Merge order is unchanged: WI-4.3.2 and spec `5c40a8e`, then WI-4.3.3, then this item.
 
 ## Linked PRD
 
@@ -57,10 +51,10 @@ Adopt shared telemetry for the Time Series Walker v1 and update the shared-infra
 Blocking:
 
 - WI-4.3.3-time-series-walker-classification-logic
+- WI-4.3.2-time-series-walker-typed-contracts
 
 Merged prerequisites:
 
-- WI-4.3.2-time-series-walker-typed-contracts
 - WI-4.3.1-time-series-walker-v1-implementation-prd
 
 Canon:
@@ -127,7 +121,7 @@ Coding Agent
 
 1. **Linked contract** - PRD-4.3 and shared telemetry canon are linked.
 2. **Scope clarity** - Telemetry and adoption-matrix note only.
-3. **Dependency clarity** - WI-4.3.3 must merge first.
+3. **Dependency clarity** - WI-4.3.3 must merge first; the owner approved building on it before it merges.
 4. **Target location** - Walker telemetry tests and adoption matrix are explicit.
 5. **Acceptance clarity** - Event, payload, and adoption-note expectations are concrete.
 6. **Test clarity** - Telemetry success/error/validation paths are explicit.

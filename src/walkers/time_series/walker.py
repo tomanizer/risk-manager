@@ -13,6 +13,7 @@ from src.modules.risk_analytics import RiskChangeProfile, get_risk_change_profil
 from src.modules.risk_analytics.contracts import MeasureType, NodeRef, SummaryStatus, VolatilityChangeFlag, VolatilityRegime
 from src.modules.risk_analytics.fixtures import FixtureIndex
 from src.shared import ServiceError
+from src.shared.telemetry import emit_operation, node_ref_log_dict, status_string, timer_start
 
 from .contracts import OutlierFlag, RegimeChangeSignal, TimeSeriesAssessment, TimeSeriesCaveatCode, TimeSeriesConfidence, TrendAssessment
 
@@ -121,10 +122,24 @@ def assess_time_series(
     Defaults mirror that service and must change in lockstep with it. A ``ServiceError``
     is returned unchanged and request-validation ``ValueError`` propagates. A finite
     profile whose score overflows binary64 also raises ``ValueError``.
+
+    Each returned result emits one ``assess_time_series`` event. A call that raises emits none.
     """
+    start_time = timer_start()
     profile = get_risk_change_profile(
         node_ref, measure_type, as_of_date, compare_to_date, lookback_window, require_complete, snapshot_id, fixture_index
     )
-    if isinstance(profile, ServiceError):
-        return profile
-    return _interpret(profile)
+    # Interpret before emitting: a non-finite score raises and must leave no event.
+    result = profile if isinstance(profile, ServiceError) else _interpret(profile)
+    emit_operation(
+        "assess_time_series",
+        status=status_string(profile),
+        start_time=start_time,
+        include_trace_context=False,
+        node_ref=node_ref_log_dict(node_ref),
+        measure_type=measure_type,
+        as_of_date=as_of_date,
+        snapshot_id=snapshot_id,
+        walker_version=WALKER_VERSION,
+    )
+    return result
