@@ -19,7 +19,7 @@
 | `validate_profile_history` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
 | `validate_saved_profile_history` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
 | `validate_saved_profile_sources` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
-| `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Accepted, not implemented | WI-4.2.5, WI-4.2.6 and WI-4.2.7 merge in order. WI-4.2.5 also waits for a human decision on moves of exactly 5% or 20%. |
+| `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Accepted, not implemented | WI-4.2.5, WI-4.2.6 and WI-4.2.7 merge in order. The owner settled the percentage rule on 2026-12-25. Its PRD text at 5e4a5d2 is under independent review and not merged. |
 | `assess_time_series` returning `TimeSeriesAssessment`, with telemetry | PRD-4.3, WI-4.3.2 to WI-4.3.4 | Accepted, not implemented | WI-4.3.2, WI-4.3.3 and WI-4.3.4 merge in order |
 | `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, WI-4.2.5 | Specified at 5c40a8e, not implemented | The specification and WI-4.2.5 merge |
 | `TimeSeriesAssessment.validate_for_handoff()`, and `WALKER_VERSION` exported from the Time Series package | PRD-4.3, WI-4.3.3 | Specified at 5c40a8e, not implemented | The specification and WI-4.3.3 merge |
@@ -31,7 +31,6 @@ The work items for WI-1.1.12, WI-1.1.13 and WI-2.1.7 exist on their own plan bra
 | Blocker | Owner | What clears it |
 | --- | --- | --- |
 | PRD-5.1-v2 is not on `main` | Human | It passed independent contract review, including the clarifications at 7ec2a47, and awaits merge |
-| The two human decisions below are open | Human | A human answers each one, and the PRD changes first if an answer differs from its text |
 | WI-5.1.5 is not implemented on `main` | Coding Agent, Review Agent, then human | WI-5.1.5 merges |
 | The split below is not approved | PM, with the PRD / Spec Author if the PRD's decomposition guidance must change | PM records the decision and has work items with approved IDs created |
 
@@ -47,12 +46,15 @@ The independent contract review raised five points. All are resolved in PRD-5.1-
 
 The second quality pass can change `USABLE` to `HISTORY_LIMITED` only as a safeguard. Genuine output cannot reach that change: `USABLE` needs 60 dates with `OK` profile and history, which gives enough points for both volatility classifications. Cover the table row in the policy unit tests. No end-to-end test is needed.
 
-### Human decisions
+### Human decisions settled on 2026-12-25
 
-1. **Degraded control warning:** may a target whose control result is a degraded warning still receive a caveated interpretation? The current text allows it through `PROCEED_WITH_CAVEAT`, as v1 does for the handoff.
-2. **Time Series outlier with low Quant significance:** should the action stay `REVIEW_MOVE`? The current text says yes, because Time Series classifications do not change the action.
+The repository owner confirmed the current text of PRD-5.1-v2 on each point. No PRD change is needed. Line numbers refer to 7ec2a47.
 
-If either answer differs from the current text, the PRD must change before coding.
+1. **Degraded control warning (lines 327 and 355):** the target still gets a caveated interpretation through `PROCEED_WITH_CAVEAT`, or a hold where a hold rule applies.
+2. **Time Series outlier with low Quant significance (lines 404 and 406):** the action stays `REVIEW_MOVE` when no earlier row in the action table applies. Time Series classifications do not change the action.
+3. **Correction links (line 256):** `supersedes_run_id` must be null or a complete run ID.
+
+These decisions do not approve the split, a merge or stacked work for this item.
 
 ## Linked PRD
 
@@ -206,7 +208,7 @@ Unit, integration and replay tests as allocated above. Every item in the PRD's "
 - Any row in the blocker table is not cleared, or its accepted contract does not meet the PRD's stated need. Return the conflict to the PRD author.
 - A slice needs a private copy of an upstream rule, a change to v1, or a change to shared infrastructure.
 - A slice needs `validated_daily_json()` or attribution code.
-- The split has not been approved, or a human decision above is still open.
+- The split has not been approved.
 
 ## Review focus
 
@@ -228,5 +230,5 @@ PM / Coordination Agent for the split and dependency tracking. Coding Agent only
 5. **Acceptance clarity** - Met through the PRD and the slice table.
 6. **Test clarity** - Met at item level. Each approved slice needs its own list.
 7. **Evidence / replay** - Met.
-8. **Decision closure** - Fails. Two human decisions remain open, and the upstream contracts are not merged.
+8. **Decision closure** - Fails. The owner settled the human decisions on 2026-12-25, but the split is not approved and the upstream contracts are not merged.
 9. **Shared infra** - Met. Canon and adoption impact are stated.
