@@ -119,6 +119,16 @@ def _encode_dates_reason(reason_code: str, dates: list[date]) -> str:
     return reason_code + ":" + ",".join(day.isoformat() for day in dates)
 
 
+def _summary_history_reasons(degraded_dates: list[date], missing_dates: list[date], require_complete: bool) -> tuple[str, ...]:
+    reasons = []
+    if degraded_dates:
+        reasons.append(_encode_dates_reason("DEGRADED_HISTORY_DATES", degraded_dates))
+    if missing_dates:
+        code = "REQUIRE_COMPLETE_MISSING_DATES" if require_complete else "MISSING_HISTORY_DATES"
+        reasons.append(_encode_dates_reason(code, missing_dates))
+    return tuple(reasons)
+
+
 def _deterministic_generated_at(as_of_date: date) -> datetime:
     return datetime.combine(as_of_date, _DETERMINISTIC_GENERATED_AT_TIME)
 
@@ -394,14 +404,7 @@ def _resolved_summary(
         if previous_row is None:
             status_reasons.append(f"COMPARE_NODE_MEASURE_NOT_FOUND:{compare_snapshot.as_of_date.isoformat()}")
 
-    if degraded_dates:
-        status_reasons.append(_encode_dates_reason("DEGRADED_HISTORY_DATES", degraded_dates))
-
-    if missing_dates:
-        if require_complete:
-            status_reasons.append(_encode_dates_reason("REQUIRE_COMPLETE_MISSING_DATES", missing_dates))
-        else:
-            status_reasons.append(_encode_dates_reason("MISSING_HISTORY_DATES", missing_dates))
+    status_reasons.extend(_summary_history_reasons(degraded_dates, missing_dates, require_complete))
 
     # Status precedence: DEGRADED > MISSING_COMPARE > MISSING_HISTORY > OK.
     # Sparse history (missing dates) maps to DEGRADED for RiskSummary rather than PARTIAL.
@@ -776,6 +779,20 @@ def _history_for_window(
             service_version=pack.service_version,
         )
 
+    status, status_reasons = _history_quality(degraded_dates, missing_dates, require_complete)
+    return RiskHistorySeries(
+        node_ref=node_ref,
+        measure_type=measure_type,
+        start_date=start_date,
+        end_date=end_date,
+        points=tuple(points),
+        status=status,
+        status_reasons=status_reasons,
+        service_version=pack.service_version,
+    )
+
+
+def _history_quality(degraded_dates: list[date], missing_dates: list[date], require_complete: bool) -> tuple[SummaryStatus, tuple[str, ...]]:
     status = SummaryStatus.OK
     status_reasons: list[str] = []
 
@@ -794,16 +811,7 @@ def _history_for_window(
         else:
             status_reasons.append(missing_reason)
 
-    return RiskHistorySeries(
-        node_ref=node_ref,
-        measure_type=measure_type,
-        start_date=start_date,
-        end_date=end_date,
-        points=tuple(points),
-        status=status,
-        status_reasons=tuple(status_reasons),
-        service_version=pack.service_version,
-    )
+    return status, tuple(status_reasons)
 
 
 # Volatility policy constants — VOLATILITY_RULES_V1.
@@ -894,6 +902,67 @@ def validate_profile_history(summary: RiskSummary, history: RiskHistorySeries, *
         raise ValueError("summary disagrees with the pinned daily observations")
     if history != _history_for_window(node, measure, dates[0], dates[-1], fixture_index, False):
         raise ValueError("history does not match the pinned daily observations")
+
+
+def _saved_comparison_reasons(anchor: date, day: date | None, prior: RiskHistoryPoint | None) -> tuple[tuple[str, ...], ...]:
+    """A gap alone does not identify which source record was absent."""
+    if day is None:
+        return ((f"NO_PRIOR_BUSINESS_DAY:{anchor.isoformat()}",),)
+    degraded = f"COMPARE_POINT_DEGRADED:{day.isoformat()}"
+    if prior is not None:
+        return ((degraded,),) if prior.status == SummaryStatus.DEGRADED else ((),)
+    row_missing = f"COMPARE_NODE_MEASURE_NOT_FOUND:{day.isoformat()}"
+    return ((f"COMPARE_SNAPSHOT_NOT_FOUND:{day.isoformat()}",), (row_missing,), (degraded, row_missing))
+
+
+def validate_saved_profile_history(summary: RiskSummary, history: RiskHistorySeries, *, profile_dates: tuple[date, ...]) -> None:
+    """Check only internal consistency. This cannot authenticate the source pack."""
+    dates = profile_dates
+    if (
+        not dates
+        or len(dates) > PROFILE_WINDOW_DAYS
+        or tuple(sorted(set(dates))) != dates
+        or dates[-1] != summary.as_of_date
+        or (history.start_date, history.end_date) != (dates[0], dates[-1])
+        or history.node_ref != summary.node_ref
+        or history.measure_type != summary.measure_type
+        or history.service_version != summary.service_version
+        or summary.generated_at != _deterministic_generated_at(summary.as_of_date)
+    ):
+        raise ValueError("saved history does not match the requested profile window or scope")
+    points = {p.date: p for p in history.points}
+    if (
+        tuple(p.date for p in history.points) != tuple(day for day in dates if day in points)
+        or len({p.snapshot_id for p in history.points}) != len(points)
+        or any(
+            p.node_ref != summary.node_ref or p.measure_type != summary.measure_type or p.status not in (SummaryStatus.OK, SummaryStatus.DEGRADED)
+            for p in history.points
+        )
+    ):
+        raise ValueError("saved history has inconsistent dates, sources or observations")
+    current = points.get(summary.as_of_date)
+    if current is None or current.snapshot_id != summary.snapshot_id or current.value != summary.current_value:
+        raise ValueError("history does not match the current observation")
+    prior_date = dates[-2] if len(dates) >= 2 else None
+    prior = points.get(prior_date) if prior_date else None
+    if summary.compare_to_date != prior_date or (prior.value if prior else None) != summary.previous_value:
+        raise ValueError("history does not match the comparison observation")
+
+    degraded = [p.date for p in history.points if p.status == SummaryStatus.DEGRADED]
+    missing = [day for day in dates if day not in points]
+    if (history.status, history.status_reasons) != _history_quality(degraded, missing, False):
+        raise ValueError("history status or dated reasons disagree with the recorded observations")
+    expected = SummaryStatus.OK if prior else SummaryStatus.MISSING_COMPARE
+    if degraded or missing:
+        expected = SummaryStatus.DEGRADED
+    if summary.status != expected or summary.history_points_used != len(points) - len(degraded):
+        raise ValueError("summary status or observation count disagrees with history")
+
+    prefix = (f"CURRENT_POINT_DEGRADED:{current.date.isoformat()}",) if current.status == SummaryStatus.DEGRADED else ()
+    comparisons = _saved_comparison_reasons(current.date, prior_date, prior)
+    suffix = _summary_history_reasons(degraded, missing, False)
+    if not any(summary.status_reasons == prefix + comparison + suffix for comparison in comparisons):
+        raise ValueError("summary reasons disagree with the recorded observations")
 
 
 def get_risk_change_profile(
@@ -1072,14 +1141,7 @@ def get_risk_change_profile(
         if previous_row is None:
             status_reasons.append(f"COMPARE_NODE_MEASURE_NOT_FOUND:{compare_snapshot.as_of_date.isoformat()}")
 
-    if degraded_dates:
-        status_reasons.append(_encode_dates_reason("DEGRADED_HISTORY_DATES", degraded_dates))
-
-    if missing_dates:
-        if require_complete:
-            status_reasons.append(_encode_dates_reason("REQUIRE_COMPLETE_MISSING_DATES", missing_dates))
-        else:
-            status_reasons.append(_encode_dates_reason("MISSING_HISTORY_DATES", missing_dates))
+    status_reasons.extend(_summary_history_reasons(degraded_dates, missing_dates, require_complete))
 
     # Status precedence: DEGRADED > MISSING_COMPARE > MISSING_HISTORY > OK.
     history_is_degraded = bool(degraded_dates) or bool(missing_dates)

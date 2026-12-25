@@ -9,6 +9,7 @@ from .service import (
     get_risk_history,
     get_risk_summary,
     validate_profile_history,
+    validate_saved_profile_history,
 )
 
 __all__ = [
@@ -20,4 +21,5 @@ __all__ = [
     "get_risk_history",
     "get_risk_summary",
     "validate_profile_history",
+    "validate_saved_profile_history",
 ]
