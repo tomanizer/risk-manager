@@ -2,9 +2,9 @@
 
 ## Status
 
-**The folder shows the current state.** Keep this item in `work_items/blocked/` until every blocker below is cleared, then move it to `work_items/ready/`. The move needs no text change.
+**IN PROGRESS** on a stack. On 2026-12-25 the repository owner explicitly approved building this item on its reviewed, unmerged specs. The branch also carries the reviewed, unmerged WI-1.1.12 code at `fceee14`. Merge order is unchanged: WI-1.1.12 and spec `1a60379` first, then this code.
 
-### Blockers
+### Blockers before this item was started
 
 | Blocker | Cleared when | Owner |
 | --- | --- | --- |
