@@ -2,9 +2,9 @@
 
 ## Status
 
-**BLOCKED** - depends on WI-4.3.2 landing the Time Series Walker package skeleton and typed contracts, and on the reviewed handoff contract (spec commit 5c40a8e) reaching `main`.
+**IN PROGRESS** on a stack. On 2026-12-25 the repository owner explicitly approved building this item on its reviewed, unmerged specs. The branch also carries the reviewed, unmerged WI-4.3.2 code at `3e9711d`. Merge order is unchanged: WI-4.3.2 and spec `5c40a8e` first, then this code.
 
-## Blocker
+## Blockers before this item was started
 
 | Blocker | Owner | What clears it |
 | --- | --- | --- |
