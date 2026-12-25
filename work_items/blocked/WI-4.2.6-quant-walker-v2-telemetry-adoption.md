@@ -7,7 +7,7 @@
 ## Blocker
 
 - Quant Walker v2 must first return `QuantInterpretation` on `main` so telemetry can be wired against the settled public output and status mapping.
-- WI-4.2.5 itself waits for the PRD-4.2-v2 handoff contract (5c40a8e) and a human methodology decision.
+- WI-4.2.5 itself waits for a human to merge the PRD-4.2-v2 changes (5c40a8e and 5e4a5d2) or approve stacking on them.
 
 **Owner:** Coding Agent completes WI-4.2.5 -> human merge -> PM moves this WI to `ready/`.
 
@@ -98,7 +98,7 @@ Canon (not WI-gated):
 Reference only: commit 46f1a5c on codex/daily-var-attribution (3dc2e89).
 
 - **Reuse:** the `emit_operation` call in `walker.py`, and the exact-payload assertions in the quant telemetry test.
-- **Change:** build the three test cases locally instead of with `build_case`. Apply the call to the merged WI-4.2.5 walker, without the percentage tolerance.
+- **Change:** build the three test cases locally instead of with `build_case`. Apply the call to the merged WI-4.2.5 walker, and leave its percentage tolerance unchanged.
 - **Adoption matrix:** 46f1a5c was written after the Time Series telemetry commit, so its row also names `time_series` (WI-4.3.4). List only walkers whose telemetry is on `main` when this item merges. Keep the Time Series entry if WI-4.3.4 merged first.
 
 ## Review focus
