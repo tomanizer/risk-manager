@@ -1,7 +1,7 @@
 """Time Series Walker v1 entry point and classification rules (PRD-4.3).
 
-``_interpret`` is the only implementation of the rules.
-Any change to a threshold,
+``_interpret`` is the only implementation of the rules. ``assess_time_series`` and
+``TimeSeriesAssessment.validate_for_handoff`` both use it. Any change to a threshold,
 precedence or vocabulary mapping requires a new ``WALKER_VERSION``.
 """
 
