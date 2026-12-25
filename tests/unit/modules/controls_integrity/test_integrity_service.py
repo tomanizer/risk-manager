@@ -594,9 +594,33 @@ def test_validate_accepts_missing_required_check():
     _assert_valid_in_both_modes(result, index)
 
 
-def test_missing_evidence_reason_requires_degraded_status():
-    index = _index_with_reconciliation(evidence_refs=[], reason_codes=["EVIDENCE_REF_MISSING", "RECONCILIATION_FAIL"])
-    result, _ = _assess_reconciliation(index)
+@pytest.mark.parametrize(
+    ("state", "codes", "refs"),
+    [
+        ("FAIL", ["EVIDENCE_REF_MISSING", "RECONCILIATION_FAIL"], []),
+        ("WARN", ["CONTROL_ROW_DEGRADED", "EVIDENCE_REF_MISSING", "RECONCILIATION_WARN"], []),
+        ("FAIL", ["CONTROL_ROW_DEGRADED", "EVIDENCE_REF_MISSING", "RECONCILIATION_FAIL"], []),
+        ("UNKNOWN", ["CONTROL_ROW_DEGRADED", "EVIDENCE_REF_MISSING"], []),
+        ("UNKNOWN", ["CHECK_RESULT_MISSING", "CONTROL_ROW_DEGRADED"], []),
+        # Without a missing-check or missing-evidence reason, UNKNOWN must carry evidence.
+        ("UNKNOWN", ["CONTROL_ROW_DEGRADED"], [USABLE_REF]),
+    ],
+    ids=[
+        "fail_missing_evidence",
+        "warn_degraded_missing_evidence",
+        "fail_degraded_missing_evidence",
+        "unknown_degraded_missing_evidence",
+        "unknown_degraded_missing_check",
+        "unknown_degraded_with_evidence",
+    ],
+)
+def test_missing_evidence_reason_requires_degraded_status(state, codes, refs):
+    """The ambiguous degraded-row code must not excuse a saved OK that the checks already rule out."""
+    # The source flag stays false, so only the check's state and codes can require DEGRADED.
+    index = _index_with_reconciliation(check_state=state, reason_codes=codes, evidence_refs=refs, is_row_degraded=False)
+    result, check = _assess_reconciliation(index)
+    assert (check.check_state, check.reason_codes) == (state, tuple(ReasonCode(code) for code in codes))
+    assert result.assessment_status == AssessmentStatus.DEGRADED
     _assert_valid_in_both_modes(result, index)
     claimed_ok = result.model_copy(update={"assessment_status": AssessmentStatus.OK})
     with pytest.raises(ValueError, match="status contradicts"):
