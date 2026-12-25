@@ -14,6 +14,7 @@ from src.modules.risk_analytics import RiskChangeProfile, get_risk_change_profil
 from src.modules.risk_analytics.contracts import MeasureType, NodeRef, SummaryStatus, VolatilityChangeFlag, VolatilityRegime
 from src.modules.risk_analytics.fixtures import FixtureIndex
 from src.shared import ServiceError
+from src.shared.telemetry import emit_operation, node_ref_log_dict, timer_start
 
 from .contracts import ChangeKind, ConfidenceLevel, InvestigationHint, NonEmptyStr, QuantCaveatCode, QuantInterpretation, SignificanceLevel
 
@@ -119,8 +120,25 @@ def summarize_change(
     Defaults mirror that service and must change in lockstep with it. The profile is
     carried unchanged as evidence. A ``ServiceError`` is returned unchanged and
     request-validation ``ValueError`` propagates.
+
+    Each returned result emits one ``summarize_change`` event. A call that raises emits none.
     """
+    start_time = timer_start()
     profile = get_risk_change_profile(
         node_ref, measure_type, as_of_date, compare_to_date, lookback_window, require_complete, snapshot_id, fixture_index
     )
-    return profile if isinstance(profile, ServiceError) else _interpret(profile)
+    result = profile if isinstance(profile, ServiceError) else _interpret(profile)
+    emit_operation(
+        "summarize_change",
+        status=result.status_code if isinstance(result, ServiceError) else result.risk_change_profile.status.value,
+        start_time=start_time,
+        include_trace_context=False,
+        node_ref=node_ref_log_dict(node_ref),
+        measure_type=measure_type,
+        as_of_date=as_of_date,
+        snapshot_id=snapshot_id,
+        change_kind=None if isinstance(result, ServiceError) else result.change_kind,
+        significance=None if isinstance(result, ServiceError) else result.significance,
+        confidence=None if isinstance(result, ServiceError) else result.confidence,
+    )
+    return result
