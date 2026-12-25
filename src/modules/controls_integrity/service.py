@@ -251,6 +251,59 @@ def _assessment_status_from_checks(
     return AssessmentStatus.OK
 
 
+def _records_for_target(
+    index: ControlsIntegrityFixtureIndex, node: NodeRef, measure: MeasureType, day: date, snapshot_id: str
+) -> tuple[NormalizedControlRecord | None, ...]:
+    return tuple(index.get_record(node, measure, day, snapshot_id, kind) for kind in REQUIRED_CHECK_ORDER)
+
+
+def _checks_for_target(records: tuple[NormalizedControlRecord | None, ...], day: date) -> tuple[ControlCheckResult, ...]:
+    return tuple(_control_check_from_record(row, kind, day) for row, kind in zip(records, REQUIRED_CHECK_ORDER, strict=True))
+
+
+def validate_assessment(assessment: IntegrityAssessment, *, controls_fixture_index: ControlsIntegrityFixtureIndex | None = None) -> None:
+    """Check a saved assessment for contradictions, optionally against pinned source rows."""
+    checks, day = assessment.check_results, assessment.as_of_date
+    if tuple(check.check_type for check in checks) != REQUIRED_CHECK_ORDER:
+        raise ValueError("control checks are missing or out of order")
+    if any(_evidence_refs_for_assessment_output(check.evidence_refs, day) != check.evidence_refs for check in checks):
+        raise ValueError("control evidence is dated after the assessment")
+    trust = _aggregate_trust_state(checks)
+    if (
+        assessment.trust_state != trust
+        or assessment.false_signal_risk != _false_signal_risk(trust)
+        or (assessment.blocking_reason_codes, assessment.cautionary_reason_codes) != _blocking_and_cautionary_codes(checks)
+        or assessment.generated_at != _deterministic_generated_at(day)
+    ):
+        raise ValueError("control assessment contradicts its checks or assessment date")
+
+    index = controls_fixture_index
+    if index is None:
+        # A saved check carries reasons but no source is_row_degraded flag.
+        # A supplied CONTROL_ROW_DEGRADED code alone cannot establish that flag.
+        required = _assessment_status_from_checks(checks, ())
+        ambiguous = required == AssessmentStatus.OK and any(ReasonCode.CONTROL_ROW_DEGRADED in c.reason_codes for c in checks)
+        if not ambiguous and assessment.assessment_status != required:
+            raise ValueError("control assessment status contradicts its checks")
+        return
+
+    snapshot = index.get_snapshot(assessment.snapshot_id)
+    if (
+        snapshot is None
+        or snapshot.as_of_date != day
+        or assessment.service_version != index.pack.service_version
+        or assessment.data_version != index.pack.data_version
+    ):
+        raise ValueError("control assessment does not match the pinned snapshot")
+    records = _records_for_target(index, assessment.node_ref, assessment.measure_type, day, assessment.snapshot_id)
+    if (
+        not any(records)
+        or _checks_for_target(records, day) != checks
+        or assessment.assessment_status != _assessment_status_from_checks(checks, records)
+    ):
+        raise ValueError("control assessment does not match the pinned records")
+
+
 def get_integrity_assessment(
     node_ref: NodeRef,
     measure_type: MeasureType,
@@ -318,18 +371,7 @@ def get_integrity_assessment(
         )
         return err
 
-    raw_records: list[NormalizedControlRecord | None] = []
-    for ct in REQUIRED_CHECK_ORDER:
-        raw_records.append(
-            controls_index.get_record(
-                node_ref,
-                measure_type,
-                as_of_date,
-                resolved_snapshot_id,
-                ct,
-            )
-        )
-    records_tuple = tuple(raw_records)
+    records_tuple = _records_for_target(controls_index, node_ref, measure_type, as_of_date, resolved_snapshot_id)
 
     if all(r is None for r in records_tuple):
         err = ServiceError(
@@ -348,7 +390,7 @@ def get_integrity_assessment(
         )
         return err
 
-    check_results = tuple(_control_check_from_record(rec, ct, as_of_date) for rec, ct in zip(records_tuple, REQUIRED_CHECK_ORDER, strict=True))
+    check_results = _checks_for_target(records_tuple, as_of_date)
 
     trust_state = _aggregate_trust_state(check_results)
     false_signal_risk = _false_signal_risk(trust_state)

@@ -14,14 +14,17 @@
   "properties": {
     "service_version": {
       "type": "string",
+      "pattern": "^\\S([\\s\\S]*\\S)?(?![\\s\\S])",
       "minLength": 1
     },
     "data_version": {
       "type": "string",
+      "pattern": "^\\S([\\s\\S]*\\S)?(?![\\s\\S])",
       "minLength": 1
     },
     "calendar_basis": {
       "type": "string",
+      "pattern": "\\S",
       "minLength": 1,
       "description": "Pinned calendar / business-day context for FRESHNESS and PUBLICATION_READINESS (ADR-004)."
     },
@@ -53,6 +56,7 @@
       "properties": {
         "snapshot_id": {
           "type": "string",
+          "pattern": "^\\S([\\s\\S]*\\S)?(?![\\s\\S])",
           "minLength": 1
         },
         "as_of_date": {
@@ -125,6 +129,7 @@
         },
         "snapshot_id": {
           "type": "string",
+          "pattern": "^\\S([\\s\\S]*\\S)?(?![\\s\\S])",
           "minLength": 1
         },
         "check_type": {
@@ -176,6 +181,63 @@
         "is_row_degraded": {
           "type": "boolean"
         }
+      },
+      "if": {
+        "properties": { "check_state": { "const": "PASS" } }
+      },
+      "then": {
+        "properties": {
+          "is_row_degraded": { "const": false },
+          "reason_codes": { "maxItems": 0 },
+          "evidence_refs": { "maxItems": 0 }
+        }
+      },
+      "else": {
+        "properties": { "reason_codes": { "minItems": 1 } },
+        "allOf": [
+          {
+            "if": { "properties": { "reason_codes": { "contains": { "pattern": "^FRESHNESS_" } } } },
+            "then": { "properties": { "check_type": { "const": "FRESHNESS" } } }
+          },
+          {
+            "if": { "properties": { "reason_codes": { "contains": { "pattern": "^COMPLETENESS_" } } } },
+            "then": { "properties": { "check_type": { "const": "COMPLETENESS" } } }
+          },
+          {
+            "if": { "properties": { "reason_codes": { "contains": { "pattern": "^LINEAGE_" } } } },
+            "then": { "properties": { "check_type": { "const": "LINEAGE" } } }
+          },
+          {
+            "if": { "properties": { "reason_codes": { "contains": { "pattern": "^RECONCILIATION_" } } } },
+            "then": { "properties": { "check_type": { "const": "RECONCILIATION" } } }
+          },
+          {
+            "if": { "properties": { "reason_codes": { "contains": { "pattern": "^PUBLICATION_READINESS_" } } } },
+            "then": { "properties": { "check_type": { "const": "PUBLICATION_READINESS" } } }
+          },
+          {
+            "if": { "properties": { "reason_codes": { "contains": { "pattern": "_WARN$" } } } },
+            "then": { "properties": { "check_state": { "const": "WARN" } } }
+          },
+          {
+            "if": { "properties": { "reason_codes": { "contains": { "pattern": "_FAIL$" } } } },
+            "then": { "properties": { "check_state": { "const": "FAIL" } } }
+          },
+          {
+            "if": { "properties": { "reason_codes": { "contains": { "pattern": "^CHECK_RESULT_MISSING$" } } } },
+            "then": { "properties": { "check_state": { "const": "UNKNOWN" } } }
+          }
+        ],
+        "anyOf": [
+          { "properties": { "evidence_refs": { "minItems": 1 } } },
+          { "properties": { "reason_codes": { "contains": { "const": "EVIDENCE_REF_MISSING" } } } },
+          {
+            "properties": {
+              "check_state": { "const": "UNKNOWN" },
+              "reason_codes": { "contains": { "const": "CHECK_RESULT_MISSING" } }
+            }
+          }
+        ]
       }
     },
     "NodeRef": {
