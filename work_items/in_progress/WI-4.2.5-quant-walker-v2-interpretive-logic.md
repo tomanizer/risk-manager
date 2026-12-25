@@ -2,16 +2,12 @@
 
 ## Status
 
-**BLOCKED** - waits for the PRD-4.2-v2 changes at 5c40a8e and 5e4a5d2 to reach `main`, or for explicit human approval to stack this work on them. The typed-contract prerequisite, WI-4.2.4, is done (PR #193).
+**IN PROGRESS** on a stack. On 2026-12-25 the repository owner approved building this item on reviewed but unmerged code and specs. That is not approval to merge the result. The typed-contract prerequisite, WI-4.2.4, is done (PR #193).
 
 ## Blocker
 
-| Blocker | Owner | What clears it |
-| --- | --- | --- |
-| The handoff contract (5c40a8e) and the percentage rule (5e4a5d2) are not on `main` | Human | A human merges both, or explicitly approves stacking this work on them |
-
-- 5c40a8e passed independent review. 5e4a5d2 is under independent review. If that review changes the PRD, recheck this item.
-- No human stack approval is recorded for this item. A PM or agent review does not replace one.
+- None for coding.
+- The handoff contract (5c40a8e) and the percentage rule (5e4a5d2) both passed independent review but are not on `main`. They merge before this code.
 
 ### Settled: percentage cutoffs
 
@@ -209,18 +205,18 @@ Changes needed:
 
 ## Suggested agent
 
-Coding Agent (after unblock)
+Coding Agent
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Fails until 5c40a8e and 5e4a5d2 are merged or approved for stacking by a human.
+1. **Linked contract** - Met by the owner's stack approval recorded in Status; 5c40a8e and 5e4a5d2 still merge first.
 2. **Scope clarity** - Met. Interpretive logic, the handoff check and their tests; telemetry remains out of scope.
-3. **Dependency clarity** - Work-item dependencies are done. The spec merge is open.
+3. **Dependency clarity** - Work-item dependencies are done. The reviewed specs are unmerged and merge first.
 4. **Target location** - Met.
 5. **Acceptance clarity** - Met. The percentage rule has exact boundary values.
 6. **Test clarity** - Met. Rule, percentage and handoff tests are listed.
 7. **Evidence / replay** - Met. Upstream replay metadata remains nested on `risk_change_profile`; no parallel evidence surface is introduced.
-8. **Decision closure** - Met for methodology. The owner settled the percentage rule on 2026-12-25 and the PRD states one reading. The merge or stack decision is tracked under item 1.
+8. **Decision closure** - Met for methodology. The owner settled the percentage rule on 2026-12-25 and the PRD states one reading. The stack approval is recorded in Status.
 9. **Shared infra** - Met. Shared infra canon is linked; telemetry adoption is deferred to WI-4.2.6.
 
 ## Residual notes for PM / downstream
