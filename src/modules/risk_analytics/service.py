@@ -855,6 +855,16 @@ def _classify_volatility_change_flag(
     return VolatilityChangeFlag.RISING
 
 
+def get_profile_dates(as_of_date: date, *, fixture_index: FixtureIndex) -> tuple[date, ...]:
+    """Return the pinned profile window, including dates without observations."""
+    calendar = fixture_index.pack.calendar
+    start = _resolve_lookback_window_start(as_of_date, _BASELINE_WINDOW, calendar)
+    dates = _expected_dates(start, as_of_date, calendar)
+    if not dates:
+        raise BusinessDayResolutionError(f"as_of_date {as_of_date.isoformat()} is not present in the supplied calendar")
+    return dates
+
+
 def get_risk_change_profile(
     node_ref: NodeRef,
     measure_type: MeasureType,
@@ -955,8 +965,7 @@ def get_risk_change_profile(
     )
 
     # Baseline window (60 business days inclusive of as_of_date).
-    baseline_start = _resolve_lookback_window_start(as_of_date, _BASELINE_WINDOW, pack.calendar)
-    baseline_dates = _expected_dates(baseline_start, as_of_date, pack.calendar)
+    baseline_dates = get_profile_dates(as_of_date, fixture_index=index)
 
     valid_values: list[float] = []
     missing_dates: list[date] = []

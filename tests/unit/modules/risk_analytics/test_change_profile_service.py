@@ -18,7 +18,7 @@ from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
-from src.modules.risk_analytics import get_risk_change_profile
+from src.modules.risk_analytics import get_profile_dates, get_risk_change_profile
 from src.modules.risk_analytics.contracts import (
     HierarchyScope,
     MeasureType,
@@ -162,6 +162,28 @@ def _make_synthetic_index(
         snapshots=tuple(snapshots),
     )
     return FixtureIndex(pack)
+
+
+def test_profile_dates_use_exact_pinned_window_even_with_missing_snapshot() -> None:
+    pack = _make_synthetic_index([100.0] * 65).pack
+    index = pack.model_copy(update={"snapshots": pack.snapshots[:55] + pack.snapshots[56:]}).build_index()
+    anchor = pack.calendar[-1]
+    dates = get_profile_dates(anchor, fixture_index=index)
+    assert dates == pack.calendar[5:]
+    assert dates == get_profile_dates(anchor, fixture_index=index)
+    assert index.get_snapshot_by_date(dates[50]) is None
+    profile = get_risk_change_profile(_SYNTH_NODE, MeasureType.VAR_1D_99, anchor, fixture_index=index)
+    assert isinstance(profile, RiskChangeProfile)
+    assert profile.history_points_used == 59
+    assert f"MISSING_HISTORY_DATES:{dates[50]}" in profile.status_reasons
+
+
+def test_profile_dates_truncate_at_calendar_start_and_reject_unpinned_dates() -> None:
+    index = build_fixture_index()
+    assert get_profile_dates(D_02, fixture_index=index) == (D_02,)
+    assert get_profile_dates(D_08, fixture_index=index) == (D_02, D_05, D_06, D_08)
+    with pytest.raises(ValueError, match="not present in the supplied calendar"):
+        get_profile_dates(date(2026, 1, 7), fixture_index=index)
 
 
 # ---------------------------------------------------------------------------
