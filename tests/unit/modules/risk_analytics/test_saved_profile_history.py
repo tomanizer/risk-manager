@@ -188,3 +188,29 @@ def test_missing_snapshot_cannot_coexist_with_a_missing_row_or_an_observed_value
         for pairs in ((present, missing_snapshot), (missing_snapshot, present)):
             with pytest.raises(ValueError, match="snapshot"):
                 validate_saved_profile_sources(pairs)
+
+
+def test_missing_row_reveals_the_quality_of_the_shared_snapshot():
+    def source(*, degraded=False, omit=False, row_degraded=False):
+        data = build_case().risk.pack.model_dump(mode="json")
+        prior = data["snapshots"][-2]
+        prior["is_degraded"] = degraded
+        if omit:
+            prior["rows"].clear()
+        elif row_degraded:
+            prior["rows"][0]["status"] = "DEGRADED"
+        profile, history, dates = _saved(RiskSummaryFixturePack.model_validate(data).build_index())
+        validate_saved_profile_history(profile, history, profile_dates=dates)
+        return profile, history
+
+    good = source()
+    bad_row = source(row_degraded=True)
+    missing_good = source(omit=True)
+    missing_bad = source(omit=True, degraded=True)
+    # A degraded observation alone does not prove that the entire snapshot was degraded.
+    validate_saved_profile_sources((good, bad_row, missing_good))
+    validate_saved_profile_sources((missing_bad, source(degraded=True)))
+    for incompatible in (good, missing_good):
+        for pairs in ((incompatible, missing_bad), (missing_bad, incompatible)):
+            with pytest.raises(ValueError, match="snapshot"):
+                validate_saved_profile_sources(pairs)

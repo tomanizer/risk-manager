@@ -948,7 +948,8 @@ def validate_saved_profile_sources(evidence: tuple[tuple[RiskSummary, RiskHistor
     by_date: dict[date, str] = {}
     by_id: dict[str, date] = {}
     absent: set[date] = set()
-    missing_rows: set[date] = set()
+    clean: set[date] = set()
+    degraded: set[date] = set()
     for profile, history in evidence:
         for point in history.points:
             if (
@@ -956,14 +957,23 @@ def validate_saved_profile_sources(evidence: tuple[tuple[RiskSummary, RiskHistor
                 or by_id.setdefault(point.snapshot_id, point.date) != point.date
             ):
                 raise ValueError("risk snapshot ID and date must agree across all targets")
+            # An OK observation rules out snapshot degradation. A degraded
+            # observation alone could be a row-specific defect.
+            if point.status == SummaryStatus.OK:
+                clean.add(point.date)
         prior = profile.compare_to_date
         if prior is not None and profile.previous_value is None:
             if f"COMPARE_SNAPSHOT_NOT_FOUND:{prior.isoformat()}" in profile.status_reasons:
                 absent.add(prior)
+            elif f"COMPARE_POINT_DEGRADED:{prior.isoformat()}" in profile.status_reasons:
+                # With no scoped row, only the snapshot can supply this reason.
+                degraded.add(prior)
             else:
-                missing_rows.add(prior)
-    if absent.intersection(by_date) or absent.intersection(missing_rows):
+                clean.add(prior)
+    if absent.intersection(by_date) or absent.intersection(clean | degraded):
         raise ValueError("a missing comparison snapshot cannot be present for another target")
+    if clean.intersection(degraded):
+        raise ValueError("comparison snapshot quality must agree across all targets")
 
 
 def validate_saved_profile_history(summary: RiskSummary, history: RiskHistorySeries, *, profile_dates: tuple[date, ...]) -> None:
