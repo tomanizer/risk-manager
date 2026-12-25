@@ -199,7 +199,7 @@ Coding Agent
 
 1. **Linked contract** - PRD-4.3 is linked. Met by the owner's stack approval recorded in Status; the handoff contract still merges first.
 2. **Scope clarity** - Entry-point behavior, classification and the handoff check only; no telemetry.
-3. **Dependency clarity** - Met by the same approval, which covers the reviewed WI-4.3.2 code on this branch; WI-4.3.2 still merges first.
+3. **Dependency clarity** - WI-4.3.2 is reviewed but unmerged; this branch carries its code, and it merges first.
 4. **Target location** - Time Series Walker package and tests are explicit.
 5. **Acceptance clarity** - Classification, delegation, error, replay and handoff criteria are concrete.
 6. **Test clarity** - Truth-table, parity, replay and handoff tests are explicit.
