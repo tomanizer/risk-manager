@@ -83,11 +83,13 @@ def test_stored_observations_do_not_require_any_service_or_calculation(case, day
         assert profile.status_reasons == ("NO_PRIOR_BUSINESS_DAY:2026-01-05",)
     with (
         patch("src.modules.risk_analytics.service._resolve_fixture_index") as get_index,
+        patch("src.modules.risk_analytics.service._default_fixture_index") as default_index,
         patch("src.modules.risk_analytics.service._sample_std") as std,
         patch("src.modules.risk_analytics.service.emit_operation") as emit,
     ):
         validate_saved_profile_history(profile, history, profile_dates=dates)
-    for fn in (emit, std, get_index):
+        validate_saved_profile_sources(((profile, history),))
+    for fn in (emit, std, get_index, default_index):
         fn.assert_not_called()
 
 
@@ -104,6 +106,8 @@ def test_absent_comparison_has_one_consistent_explanation(cause):
         ("COMPARE_POINT_DEGRADED:2026-03-26", "COMPARE_SNAPSHOT_NOT_FOUND:2026-03-26"),
         ("COMPARE_SNAPSHOT_NOT_FOUND:2026-03-26", "COMPARE_NODE_MEASURE_NOT_FOUND:2026-03-26"),
         ("COMPARE_NODE_MEASURE_NOT_FOUND:2026-03-25",),
+        ("COMPARE_POINT_DEGRADED:2026-03-26",),
+        ("COMPARE_NODE_MEASURE_NOT_FOUND:2026-03-26", "COMPARE_POINT_DEGRADED:2026-03-26"),
         (),
     ]:
         altered = profile.model_copy(update={"status_reasons": (*reasons, "MISSING_HISTORY_DATES:2026-03-26")})
@@ -211,6 +215,21 @@ def test_short_window_minimum_counts_dates_including_gaps():
         validate_saved_profile_history(altered, history, profile_dates=dates)
 
 
+@pytest.mark.parametrize(("deciding", "available"), [(50, True), (49, False)], ids=["tenth-last", "eleventh-last"])
+def test_short_window_holds_exactly_ten_dates(deciding, available):
+    data = _data()
+    # Four of the last nine dates are clean, so the deciding date supplies the fifth or falls outside.
+    kept = {*range(30), deciding, *range(56, 60)}
+    for position, snapshot in enumerate(data["snapshots"]):
+        snapshot["is_degraded"] = position not in kept
+    profile, history, dates = _saved(_index(data))
+    assert (profile.volatility_change_flag != "INSUFFICIENT_HISTORY") == available
+    validate_saved_profile_history(profile, history, profile_dates=dates)
+    flipped = profile.model_copy(update={"volatility_change_flag": "INSUFFICIENT_HISTORY" if available else "STABLE"})
+    with pytest.raises(ValueError, match="availability"):
+        validate_saved_profile_history(flipped, history, profile_dates=dates)
+
+
 def test_shared_sources_require_consistent_dates_and_ids_even_with_different_gaps():
     profile, history, _ = _saved(_index(_data()))
     gap_profile, gap_history, _ = _saved(_index(_data("history-gap")))
@@ -235,12 +254,14 @@ def test_missing_snapshot_cannot_coexist_with_a_missing_row_or_an_observed_value
     full = _saved(_index(_data()))[:2]
     data["snapshots"][-2]["rows"] = []
     missing_row = _saved(_index(data))[:2]
+    data["snapshots"][-2]["is_degraded"] = True
+    missing_row_degraded_snapshot = _saved(_index(data))[:2]
     data["snapshots"].pop(-2)
     missing_snapshot = _saved(_index(data))[:2]
     validate_saved_profile_sources((missing_row, full))
-    for present in (full, missing_row):
+    for present in (full, missing_row, missing_row_degraded_snapshot):
         for pairs in ((present, missing_snapshot), (missing_snapshot, present)):
-            with pytest.raises(ValueError, match="snapshot"):
+            with pytest.raises(ValueError, match="missing comparison snapshot"):
                 validate_saved_profile_sources(pairs)
 
 
