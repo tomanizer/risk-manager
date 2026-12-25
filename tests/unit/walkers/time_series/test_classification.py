@@ -52,6 +52,11 @@ def test_level_is_signed_and_outlier_is_unsigned(profile, assess, z, level, outl
     assert result.caveat_codes == ()
 
 
+def test_score_is_not_rounded(assess):
+    result = assess(current_value=110.0, rolling_mean=100.0, rolling_std=0.7)
+    assert result.current_z_score == 14.285714285714286
+
+
 @pytest.mark.parametrize(("mean", "std"), [(None, 1.0), (100, None), (100, 0), (100, -1)])
 def test_unavailable_score(assess, mean, std):
     result = assess(rolling_mean=mean, rolling_std=std)
@@ -89,10 +94,16 @@ def test_regime_signal(assess, regime, direction):
         ("OK", 39, "MEDIUM"),
         ("OK", 40, "HIGH"),
         ("OK", 60, "HIGH"),
-        ("DEGRADED", 60, "LOW"),
         ("DEGRADED", 4, "INSUFFICIENT"),
-        ("MISSING_COMPARE", 60, "MEDIUM"),
+        ("DEGRADED", 5, "LOW"),
+        ("DEGRADED", 20, "LOW"),
+        ("DEGRADED", 39, "LOW"),
+        ("DEGRADED", 60, "LOW"),
+        ("MISSING_COMPARE", 4, "INSUFFICIENT"),
         ("MISSING_COMPARE", 19, "LOW"),
+        ("MISSING_COMPARE", 20, "MEDIUM"),
+        ("MISSING_COMPARE", 40, "MEDIUM"),
+        ("MISSING_COMPARE", 60, "MEDIUM"),
         ("MISSING_HISTORY", 0, "INSUFFICIENT"),
         ("MISSING_HISTORY", 60, "LOW"),
     ],
@@ -109,6 +120,15 @@ def test_confidence_precedence(assess, status, count, expected):
             "DEGRADED": ("DEGRADED_UPSTREAM",),
         }[status]
     )
+
+
+@pytest.mark.parametrize(
+    ("status", "count", "expected"),
+    [("OK", 39, "MEDIUM"), ("OK", 40, "LOW"), ("OK", 60, "LOW"), ("MISSING_COMPARE", 60, "MEDIUM")],
+)
+def test_missing_volatility_regime_prevents_only_high_confidence(assess, status, count, expected):
+    result = assess(status=status, history_points_used=count, volatility_regime=VolatilityRegime.INSUFFICIENT_HISTORY)
+    assert result.confidence == expected
 
 
 def test_multiple_caveats_are_visible_and_sorted(assess):

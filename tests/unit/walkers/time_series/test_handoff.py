@@ -237,6 +237,32 @@ def test_attribute_declared_only_by_a_subclass_rejected(assess):
     reject(result, node_ref=node, risk_change_profile=explained)
 
 
+@pytest.mark.parametrize("location", ["node_ref", "profile"])
+def test_subclass_that_adds_no_field_rejected(assess, location):
+    class ExplainedNode(NodeRef):
+        @property
+        def cause(self) -> str:
+            return "market move"
+
+    class ExplainedProfile(RiskChangeProfile):
+        @property
+        def cause(self) -> str:
+            return "market move"
+
+    result = assess()
+    fields = result.risk_change_profile.model_dump()
+    if location == "node_ref":
+        # Both models carry the same node, so they still mirror each other.
+        node = ExplainedNode(**result.node_ref.model_dump())
+        changes = {"node_ref": node, "risk_change_profile": RiskChangeProfile(**{**fields, "node_ref": node})}
+    else:
+        changes = {"risk_change_profile": ExplainedProfile(**fields)}
+    altered = TimeSeriesAssessment(**{**dict(result), **changes})
+    assert getattr(altered, "node_ref" if location == "node_ref" else "risk_change_profile").cause == "market move"
+    with pytest.raises(ValueError, match="undeclared"):
+        altered.validate_for_handoff()
+
+
 def test_attribute_in_pydantic_extra_storage_rejected(assess):
     result = assess()
     profile = result.risk_change_profile.model_copy()
