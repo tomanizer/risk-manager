@@ -244,6 +244,17 @@ def test_missing_snapshot_cannot_coexist_with_a_missing_row_or_an_observed_value
                 validate_saved_profile_sources(pairs)
 
 
+def test_missing_snapshot_cannot_coexist_with_a_degraded_point():
+    # A degraded point does not show the snapshot quality, but it does show that the snapshot exists.
+    present = _saved(_index(_data("degraded-prior")))[:2]
+    data = _data()
+    data["snapshots"].pop(-2)
+    absent = _saved(_index(data))[:2]
+    for pairs in ((present, absent), (absent, present)):
+        with pytest.raises(ValueError, match="missing comparison snapshot"):
+            validate_saved_profile_sources(pairs)
+
+
 def test_missing_row_reveals_the_quality_of_the_shared_snapshot():
     def source(*, degraded=False, omit=False, row_degraded=False):
         data = _data()
@@ -350,6 +361,14 @@ def test_profile_dates_must_be_an_ordered_window_ending_on_the_anchor():
     ):
         with pytest.raises(ValueError, match="profile window"):
             validate_saved_profile_history(profile, history, profile_dates=bad)
+
+
+def test_profile_dates_must_end_on_the_summary_date():
+    index = _index(_data())
+    _, earlier_history, earlier_dates = _saved(index, CALENDAR[8])
+    profile, _, _ = _saved(index, CALENDAR[9])
+    with pytest.raises(ValueError, match="profile window"):
+        validate_saved_profile_history(profile, earlier_history, profile_dates=earlier_dates)
 
 
 def test_profile_dates_cannot_exceed_the_window():
