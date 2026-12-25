@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -13,18 +14,18 @@ from .node_ref import NodeRef
 class RiskHistoryPoint(BaseModel):
     """Single dated risk history point."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     node_ref: NodeRef
     measure_type: MeasureType
     date: date
-    value: float
-    snapshot_id: str
-    status: SummaryStatus
+    value: float = Field(strict=True)
+    snapshot_id: str = Field(strict=True)
+    status: Literal[SummaryStatus.OK, SummaryStatus.DEGRADED]
 
     @model_validator(mode="after")
     def validate_snapshot_id(self) -> "RiskHistoryPoint":
-        if not self.snapshot_id:
+        if not self.snapshot_id.strip():
             raise ValueError("snapshot_id must be non-empty")
         return self
 
@@ -41,13 +42,13 @@ class RiskHistorySeries(BaseModel):
     points: tuple[RiskHistoryPoint, ...] = Field(default_factory=tuple)
     status: SummaryStatus
     status_reasons: tuple[str, ...] = Field(default_factory=tuple)
-    service_version: str
+    service_version: str = Field(strict=True)
 
     @model_validator(mode="after")
     def validate_dates_and_points(self) -> "RiskHistorySeries":
         if self.start_date > self.end_date:
             raise ValueError("start_date must be on or before end_date")
-        if not self.service_version:
+        if not self.service_version.strip():
             raise ValueError("service_version must be non-empty")
         ordered_dates = tuple(point.date for point in self.points)
         if any(ordered_dates[index] > ordered_dates[index + 1] for index in range(len(ordered_dates) - 1)):
