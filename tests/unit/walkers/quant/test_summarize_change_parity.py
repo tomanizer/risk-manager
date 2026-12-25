@@ -1,11 +1,10 @@
-"""Parity tests for the Quant Walker (WI-4.2.2 / PRD-4.2).
+"""Service parity for the Quant Walker (WI-4.2.5 / PRD-4.2-v2).
 
 Each test calls both ``summarize_change`` (walker) and ``get_risk_change_profile``
-(service) with identical arguments and asserts equality on the result. This proves
-the walker is a faithful delegate with no semantic divergence from the service.
+(service) with identical arguments and checks the nested evidence or error.
 
 PRD-4.2 minimum parity matrix:
-  - Successful change profile         -> RiskChangeProfile  (walker == service)
+  - Successful change profile         -> QuantInterpretation (nested profile == service)
   - UNSUPPORTED_MEASURE               -> ServiceError       (walker == service)
   - MISSING_SNAPSHOT                  -> ServiceError       (walker == service)
   - MISSING_NODE                      -> ServiceError       (walker == service)
@@ -14,7 +13,7 @@ PRD-4.2 minimum parity matrix:
   - compare_to_date > as_of_date      -> ValueError         (same message)
 
 All seven parity rows are reachable with the existing risk_analytics fixture
-infrastructure (``build_fixture_index``); no new fixtures are introduced for v1.
+infrastructure (``build_fixture_index``).
 """
 
 from __future__ import annotations
@@ -32,7 +31,7 @@ from src.modules.risk_analytics.contracts import (
 )
 from src.modules.risk_analytics.fixtures import build_fixture_index
 from src.shared import ServiceError
-from src.walkers.quant import summarize_change
+from src.walkers.quant import QuantInterpretation, summarize_change
 
 
 D_02 = date(2026, 1, 2)
@@ -93,7 +92,8 @@ def test_parity_successful_change_profile(risk_index) -> None:
     )
     walker_result = summarize_change(**kwargs)
     service_result = get_risk_change_profile(**kwargs)
-    assert walker_result == service_result
+    assert isinstance(walker_result, QuantInterpretation)
+    assert walker_result.risk_change_profile == service_result
 
 
 # ---------------------------------------------------------------------------
