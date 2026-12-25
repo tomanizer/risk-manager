@@ -2,7 +2,7 @@
 
 ## Status
 
-**IN PROGRESS. Spec reviewed. The PM agent directed coding on a local stack; human merge or stack approval is still open and must be given before merge.**
+**IN PROGRESS. Spec reviewed, human stack approval given.** Coding started on a local stack before any human approval. On 2026-12-25 the repository owner explicitly approved building this item on its reviewed, unmerged specs. The spec must still merge before this code, or ahead of it in the same stack.
 
 This item matches PRD-2.1 at spec commit `7c5de31`, which passed independent review and is not merged to `main`. Before coding starts, a human must merge it or approve carrying it in the same stack below the code change. If the PRD text changes, recheck this item first.
 
