@@ -2,13 +2,7 @@
 
 ## Status
 
-**BLOCKED** - sequenced after WI-4.2.6 per PRD-4.2-v2 implementation guidance.
-
-## Blocker
-
-- The replay suite should lock against the telemetry-adopted public Quant Walker v2 implementation on `main`, not an intermediate branch state.
-
-**Owner:** Coding Agent completes WI-4.2.6 -> human merge -> PM moves this WI to `ready/`.
+**IN PROGRESS** on a stack. On 2026-12-25 the repository owner approved building this item on reviewed but unmerged code as well as specs. The branch carries the unmerged WI-4.2.5 code (`4b91018`) and WI-4.2.6 code (`5ad975a`), each of which passed independent review. This is not merge approval of the result. Merge order is unchanged: the PRD changes, WI-4.2.5, WI-4.2.6, then this item.
 
 ## Linked PRD
 
@@ -97,15 +91,13 @@ Reference only: commit ab223ab on codex/daily-var-attribution (3dc2e89), one tes
 
 ## Suggested agent
 
-Coding Agent (after unblock)
+Coding Agent
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-*Blocked until WI-4.2.6 completes; when unblocked, all must hold:*
-
-1. **Linked contract** - PRD-4.2-v2 is merged and the telemetry-adopted v2 Quant Walker implementation is stable on `main`.
+1. **Linked contract** - Met by the owner's stack approval recorded in Status; the PRD-4.2-v2 changes, WI-4.2.5 and WI-4.2.6 still merge first.
 2. **Scope clarity** - Replay tests only; no behavior or telemetry changes.
-3. **Dependency clarity** - WI-4.2.5 and WI-4.2.6 are merged; public walker behavior is stable.
+3. **Dependency clarity** - WI-4.2.5 and WI-4.2.6 passed independent review but are unmerged.
 4. **Target location** - Replay test file under `tests/unit/walkers/quant/` is explicit.
 5. **Acceptance clarity** - Repeated-invocation equality cases and required status coverage are concrete.
 6. **Test clarity** - Replay-style equality assertions and the source of each status are explicit.
