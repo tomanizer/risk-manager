@@ -48,9 +48,11 @@ The second quality pass can change `USABLE` to `HISTORY_LIMITED` only as a safeg
 
 The repository owner confirmed the current text of PRD-5.1-v2 on each point. No PRD change is needed. Line numbers refer to 7ec2a47.
 
-1. **Degraded control warning (lines 327 and 355):** the control gate returns `PROCEED_WITH_CAVEAT`, or a hold where a hold rule applies. Without a hold, the target gets a caveated interpretation only if its risk quality is `USABLE` or `HISTORY_LIMITED`. With any other quality, neither walker is called.
+1. **Degraded control warning (lines 327 and 355):** the target still gets a caveated interpretation through `PROCEED_WITH_CAVEAT`, or a hold where a hold rule applies.
 2. **Time Series outlier with low Quant significance (lines 404 and 406):** the action stays `REVIEW_MOVE` when no earlier row in the action table applies. Time Series classifications do not change the action.
 3. **Correction links (line 256):** `supersedes_run_id` must be null or a complete run ID.
+
+**Clarification to point 1, 2026-12-27:** the target gets a caveated interpretation only if its risk quality is also `USABLE` or `HISTORY_LIMITED`. With any other quality, neither walker is called. The wording now matches PRD-5.1-v2. The owner's decision is unchanged.
 
 These decisions do not approve the split, a merge or stacked work for this item.
 

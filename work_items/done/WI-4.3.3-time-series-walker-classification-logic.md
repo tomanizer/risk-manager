@@ -127,7 +127,7 @@ Canon:
 
 Handoff check:
 
-- `validate_for_handoff()` takes no arguments and returns `None` for every assessment returned by `assess_time_series` over a profile whose numbers are finite, directly and after `model_validate_json`. The reloaded object equals the original.
+- `validate_for_handoff()` takes no arguments and returns `None` for every assessment returned by `assess_time_series`, directly and after `model_validate_json`. The reloaded object equals the original.
 - It raises `ValueError` for any disagreement in the score, the four classifications, the complete ordered `caveat_codes`, any of the eight mirrored fields, or `walker_version` against the current `WALKER_VERSION`.
 - The score comparison is exact in binary64. A null equals only null, and positive and negative zero are equal.
 - It raises `ValueError` for an undeclared attribute on the assessment or on any model nested in it. Model equality ignores these, so equality alone does not meet this criterion.
