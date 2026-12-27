@@ -56,7 +56,7 @@ The v2 run (WI-5.1.6 to WI-5.1.8) waits for every row. "Done" means that both th
 
 | Contract needed by the v2 run | Owner | State at this revision |
 | --- | --- | --- |
-| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12, WI-1.1.14 | Done (PR #212, PR #213), with one gap: index construction raises `TypeError`, not the `ValueError` that PRD-1.1-v2 requires, when an unchecked pack copy holds a set of snapshots or rows. WI-1.1.14 fixes this in the risk module. |
+| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12, WI-1.1.14 | Done (PR #212, PR #213), with one gap: index construction raises `TypeError`, not the `ValueError` that PRD-1.1-v2 requires, when an unchecked pack copy holds a set or frozenset of snapshots or rows. WI-1.1.14 fixes this in the risk module. |
 | Validated control input, and `validate_assessment` with and without a controls index | PRD-2.1, WI-2.1.7 | Done (PR #219, PR #220) |
 | `PROFILE_WINDOW_DAYS`: the public length of the default profile window, 60 | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
 | `get_profile_dates`: the business dates of that window from the pinned calendar, including dates without data | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
