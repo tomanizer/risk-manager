@@ -118,16 +118,24 @@ Bots change over time. Treat a review from any other bot the same way: triage it
 
 If a bot already reviewed the current head when babysit starts, triage that review; do not wait for a second copy.
 
-### 5. Draft gate: CI and independent review
+### 5. Review verdict and draft gate
+
+#### Review verdict (every PR state)
+
+A PR needs a valid PASS from the independent review agent before you call it merge-ready. This applies to a draft, to a PR that you promoted, and to a PR that was never a draft.
+
+- **Source:** the verdict must come from a separate review session, not from the agent that wrote the change or from babysit itself. Accept it from the PR (review or comment) or from the operator.
+- **Commits after the PASS:** the PASS stays valid only if every later commit is the work-item lifecycle move or a small merge-readiness fix. Small merge-readiness fixes are the ones that `prompts/agents/review_agent_instruction.md` step 0 allows: branch sync, trivial conflict resolution, and mechanical doc/config/markdown/drift hygiene.
+- **Any other commit ends the PASS.** This includes every source or test fix, even a small one made for CI or a bot comment. Ask for a new review verdict on the new head.
+
+#### Draft gate
 
 If `isDraft` is `true`, do **not** mark the PR ready until both conditions hold for the current head commit:
 
 1. **CI passes.** Required checks are green in `gh pr checks` (see step 8 for failures).
-2. **The independent review agent has reported PASS.** The verdict must come from a separate review session, not from the agent that wrote the change or from babysit itself. Accept it from the PR (review or comment) or from the operator.
+2. **A valid PASS covers the head**, as defined above.
 
-A PASS stays valid after later commits only if they are the work-item lifecycle move or small merge-readiness fixes. After any other change, ask for a new review verdict.
-
-If either condition is missing, report which one and stop with the PR still in draft. When babysit runs inside the review agent's own pass, this is expected: finish the review first, then run babysit again after PASS.
+If either condition is missing, do not promote the PR, and report which condition is missing. Only promotion stops: CI repair (step 8) and comment and thread triage (step 7) still run on a draft. When babysit runs inside the review agent's own pass, this is expected: finish the review first, then run babysit again after PASS.
 
 Triage any bot or human comments already on the draft (step 7) before promoting it.
 
@@ -150,7 +158,7 @@ Then wait for the external review bots, Copilot and Codex, with one shared deadl
 
 Never describe a missing or pending bot review as a pass.
 
-Bots may not review later pushes automatically: GitHub documents that Copilot normally reviews only when a PR is opened or **first** marked ready, unless the repo enables re-review, and Codex lists the triggers in step 4. After a fix push, do not start a new wait unless a bot shows a pending review; report which commit each bot reviewed.
+Bots may not review later pushes automatically: GitHub documents that Copilot normally reviews only when a PR is opened or **first** marked ready, unless the repo enables re-review, and Codex lists the triggers in step 4. After a fix push, do not start a new wait unless a bot shows a pending review; report which commit each bot reviewed. If the push ended the PASS (step 5), ask for a new review verdict.
 
 ### 7. Comments and review threads
 
@@ -189,7 +197,8 @@ Repeat until required checks are green, the bot-review loop is stable, or you hi
 Return a short report:
 
 - PR URL, mergeable / merge-state, **CI** outcome
-- **Draft gate**: CI state, review agent verdict and the commit it covers, and whether the PR was promoted to ready
+- **Review verdict**: the verdict and the commit it covers. If no valid PASS covers the current head, say so explicitly and do not call the PR merge-ready, whether or not it is a draft
+- **Draft gate**: whether the PR was promoted to ready, or which condition is missing
 - **External bots**: for each bot, completed / pending / not observed and the commit reviewed; what was accepted / declined; any comments still awaiting human judgment
 - **Threads**: how many resolved this session, any left open and why
 - **Commits pushed** (if any) and **remaining blockers** (reviews, branch protection, unclear conflicts)
