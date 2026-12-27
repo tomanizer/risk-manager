@@ -26,10 +26,10 @@ module_dashboards:
       evidence. The Quant Walker v2 and Time Series Walker v1 return typed
       interpretations with telemetry. Synthetic daily VaR packs are available. The daily
       orchestrator still runs the single-walker v1 flow and does not use either
-      interpretation. Multi-walker orchestration (WI-5.1.6) is not built, and
+      interpretation. Multi-walker orchestration (WI-5.1.6 to WI-5.1.8) is not built, and
       governance-ready narrative output beyond typed handoff is still missing.
     current_mvp_blockers:
-      - Daily Risk Investigation Orchestrator v2 implementation (PRD-5.1-v2; WI-5.1.6) is not built. The repository owner approved its three-part split on 2026-12-27; the work items for the parts (WI-5.1.6, WI-5.1.7, WI-5.1.8) are being written.
+      - Daily Risk Investigation Orchestrator v2 implementation (PRD-5.1-v2; WI-5.1.6 to WI-5.1.8) is not built. The repository owner approved the three-part split on 2026-12-27; the work items are being written.
     not_required_for_mvp:
       - Market Context Walker
       - Critic / Challenge Walker
@@ -60,7 +60,7 @@ module_dashboards:
         label: Workflow orchestration
         goal: route, synthesize, challenge, and hand off the investigation
         status: partial
-        notes: Daily orchestrator exists but is single-walker only. The multi-walker v2 run (WI-5.1.6) is not built.
+        notes: Daily orchestrator exists but is single-walker only. The multi-walker v2 run (WI-5.1.6 to WI-5.1.8) is not built.
       - id: governance_handoff
         label: Governance-ready handoff
         goal: produce management-ready conclusions and actions
@@ -126,7 +126,7 @@ module_dashboards:
         missing_prds: []
         needs_new_prd_version: false
         next_version_reason: ""
-        next_slice: No MVP gap in the walker. WI-5.1.6, not yet built, will be its first orchestrator consumer.
+        next_slice: No MVP gap in the walker. The live v2 run (WI-5.1.7), not yet built, will be its first orchestrator consumer.
       - component_ref: WALKER-TIME-SERIES
         layer: walker
         current_state: implemented
@@ -139,7 +139,7 @@ module_dashboards:
         missing_prds: []
         needs_new_prd_version: false
         next_version_reason: ""
-        next_slice: No MVP gap in the walker. WI-5.1.6, not yet built, will be its first orchestrator consumer.
+        next_slice: No MVP gap in the walker. The live v2 run (WI-5.1.7), not yet built, will be its first orchestrator consumer.
       - component_ref: ORCH-DAILY-RISK-INVESTIGATION
         layer: orchestrator
         current_state: partial
@@ -158,7 +158,7 @@ module_dashboards:
         needs_new_prd_version: false
         next_version_reason: >-
           PRD-5.1-v2 is the multi-walker contract. Only the v1 control-gate flow is
-          implemented. The v2 fixtures (WI-5.1.5) are on main; WI-5.1.6 is not built.
+          implemented. The v2 fixtures (WI-5.1.5) are on main; WI-5.1.6 to WI-5.1.8 are not built.
         next_slice: >-
           Issue Planner writes the three approved parts: WI-5.1.6 (contracts, identity and
           routing policy), WI-5.1.7 (live run) and WI-5.1.8 (saved results, replay and
@@ -235,7 +235,7 @@ module_dashboards:
         why: >-
           v2 defines the multi-walker investigation; v1 is archived and still governs
           the implemented start_daily_run flow. The v2 fixtures (WI-5.1.5) are on main.
-          The v2 run (WI-5.1.6) is not built.
+          The v2 run (WI-5.1.6 to WI-5.1.8) is not built.
       - capability: Governance / Reporting Walker
         active_prd: ""
         status: missing
@@ -401,7 +401,7 @@ components:
         - MODULE-1-VAR
       missing_for_mvp: []
       next_recommended_slices:
-        - No MVP gap in the walker; WI-5.1.6, not yet built, will consume its output.
+        - No MVP gap in the walker; the live v2 run (WI-5.1.7), not yet built, will consume its output.
     - id: WALKER-TIME-SERIES
       name: Time Series Walker
       status: implemented
@@ -417,7 +417,7 @@ components:
         - MODULE-1-VAR
       missing_for_mvp: []
       next_recommended_slices:
-        - No MVP gap in the walker; WI-5.1.6, not yet built, will consume its output.
+        - No MVP gap in the walker; the live v2 run (WI-5.1.7), not yet built, will consume its output.
     - id: WALKER-DATA-CONTROLLER
       name: Data Controller Walker
       status: implemented
