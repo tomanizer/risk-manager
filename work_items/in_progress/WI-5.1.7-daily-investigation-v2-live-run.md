@@ -2,7 +2,7 @@
 
 ## Status
 
-**READY** - Slice B of the v2 daily run: the live run. The repository owner approved the split on 2026-12-27. WI-5.1.6 and WI-1.1.14 are done.
+**IN PROGRESS** - Slice B of the v2 daily run: the live run. The repository owner approved the split on 2026-12-27. WI-5.1.6 and WI-1.1.14 are done.
 
 ## Blocker
 
