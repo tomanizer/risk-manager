@@ -471,7 +471,7 @@ You can test relay decisions without real agent execution:
 5. When CI passes, review agent reviews the draft PR and reports PASS or required changes
 6. After PASS, mark the PR ready and wait up to 15 minutes for external review bot comments (for example Copilot or Codex)
 7. Review agent triages all comments (must fix / optional / not applicable)
-8. Coding agent applies accepted fixes
+8. Coding agent applies accepted fixes; any change beyond small merge-readiness fixes needs a new review verdict on the new head before merge
 9. PM agent produces a morning summary (mergeable / blocked / needs decision)
 
 ### Repo-health audit

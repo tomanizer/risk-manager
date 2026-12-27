@@ -61,7 +61,9 @@ src/, tests/        Implementation and verification
 1. `git fetch` / fast-forward `main` (freshness rule).  
 2. Open **separate** tool sessions for PM → coding → review (`docs/guides/overnight_agent_runbook.md`).  
 3. Fill invocation templates from `prompts/agents/invocation_templates/`.  
-4. Wait for CI and external review bot comments (for example Copilot or Codex); **review agent** triages them.
+4. Wait for CI, then run the **review agent** on the draft PR.  
+5. After **PASS**, mark the PR ready and wait up to 15 minutes for external review bot comments (for example Copilot or Codex); **review agent** triages them.  
+6. A change beyond small merge-readiness fixes needs a **new review verdict**; then the **human** decides on merge.
 
 ---
 

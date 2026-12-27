@@ -234,7 +234,28 @@ Print a single copy-paste-ready block for the operator. The block must contain t
 
 ### If PASS
 
-Print one block:
+If the PR is still a **draft**, or external bot comments have not been triaged since it was marked ready, print this block:
+
+```text
+Review PASS — next action: run babysit
+
+PR: [PR URL]
+Verdict: PASS at commit [head SHA]
+Verified: [one-line summary of what was checked and passed]
+Required changes: none
+
+Next:
+  1. Run babysit on PR #[PR number] to mark it ready (if it is a draft), wait a bounded time for external review bots, and triage their comments.
+  2. Any change beyond small merge-readiness fixes needs a new review verdict.
+  3. The human then decides on merge.
+
+After merging:
+  Tell deliver-wi: "PR #[PR number] for [WI-ID] is merged"
+  The skill will route to a fresh PM Agent session to identify the next work item.
+  (The WI was moved to done/ by this review session and is now on the feature branch.)
+```
+
+If the PR is already ready and the bot comments are triaged, print this block:
 
 ```text
 Ready to merge — action for human:
