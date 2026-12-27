@@ -2,7 +2,7 @@
 
 ## Status
 
-**DONE** - Merged to `main` on 2026-12-27: the handoff contract in [PR #216](https://github.com/tomanizer/risk-manager/pull/216) and the implementation in [PR #218](https://github.com/tomanizer/risk-manager/pull/218). WI-4.3.2 merged first, in PR #211. The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
+**DONE** - Merged to `main` on 2026-12-27: the handoff contract in [PR #216](https://github.com/tomanizer/risk-manager/pull/216) and the implementation in [PR #218](https://github.com/tomanizer/risk-manager/pull/218). WI-4.3.2 merged first, in PR #211. The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. For PR #218, the agent review passed at c40505d. The next commit, 1bee298, changed only one dependency line in this work item. The final commit ac76e46, a merge of `main`, had CI and Codex checks but no separate agent review. Agent and Codex reviews are model output, not human approval.
 
 ## Blocker
 
