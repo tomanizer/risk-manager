@@ -5,7 +5,7 @@
 - **PRD ID:** PRD-5.1-v2
 - **Title:** Daily Risk Investigation Orchestrator v2, multi-walker investigation of a daily VaR move
 - **Phase:** Phase 2
-- **Status:** Ready for implementation. WI-5.1.5 is on `main` (PR #222). The contracts that WI-5.1.6 needs are also on `main`, but WI-5.1.6 is not built. The repository owner approved its three-part split on 2026-12-27, and the split work items are being written.
+- **Status:** Ready for implementation. WI-5.1.5 is on `main` (PR #222). The repository owner approved the three-part split of the v2 run on 2026-12-27. WI-5.1.6 (contracts, identity and routing policy) is ready. WI-5.1.7 (live run) is blocked by WI-5.1.6, and WI-5.1.8 (saved results, replay and public export) is blocked by WI-5.1.7 and one open question. None of the three is built.
 - **Layer:** Orchestrator
 - **Primary owner:** Technical Owner, Daily Risk Investigation
 - **Process owner:** Market Risk Process Owner
@@ -24,7 +24,7 @@ A market risk manager reviewing a daily VaR move needs to know what changed, whe
 In scope:
 
 - matched synthetic risk and control packs for one desk over 60 business dates (WI-5.1.5)
-- an additive entry point, `start_daily_run_v2`, that applies the control gate, routes eligible targets to the Quant and Time Series Walkers, and returns a replayable typed result (WI-5.1.6)
+- an additive entry point, `start_daily_run_v2`, that applies the control gate, routes eligible targets to the Quant and Time Series Walkers, and returns a replayable typed result (WI-5.1.6 to WI-5.1.8)
 
 Out of scope:
 
@@ -52,11 +52,11 @@ The v2 result has its own type and run ID. Both IDs use the `drun_` prefix, so c
 
 WI-5.1.5 depends only on contracts already implemented on `main`: the PRD-1.1-v2 and PRD-2.1 pack models and services, and the shared `EvidenceRef`. It must not import or wait for anything in the table below.
 
-WI-5.1.6 waits for every row. "Done" means that both the specification and the implementation of the contract are on `main`. Every row has been done since 2026-12-27. This PRD states what the workflow needs from each one and does not define it.
+The v2 run (WI-5.1.6 to WI-5.1.8) waits for every row. "Done" means that both the specification and the implementation of the contract are on `main`. Every row has been done since 2026-12-27, apart from the exception-type gap noted in the first row. That gap does not affect WI-5.1.6. WI-5.1.7 needs the fix, because a malformed pack must raise `ValueError` at its entry point. This PRD states what the workflow needs from each one and does not define it.
 
-| Contract needed by WI-5.1.6 | Owner | State at this revision |
+| Contract needed by the v2 run | Owner | State at this revision |
 | --- | --- | --- |
-| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12 | Done (PR #212, PR #213) |
+| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12 | Done (PR #212, PR #213), with one gap: index construction raises `TypeError`, not `ValueError`, when an unchecked pack copy holds a set of snapshots or rows. The fix belongs to the risk module and has no work item yet. |
 | Validated control input, and `validate_assessment` with and without a controls index | PRD-2.1, WI-2.1.7 | Done (PR #219, PR #220) |
 | `PROFILE_WINDOW_DAYS`: the public length of the default profile window, 60 | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
 | `get_profile_dates`: the business dates of that window from the pinned calendar, including dates without data | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
@@ -68,7 +68,7 @@ WI-5.1.6 waits for every row. "Done" means that both the specification and the i
 | `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, WI-4.2.5 | Done (PR #216, PR #225) |
 | `TimeSeriesAssessment.validate_for_handoff()`, and `WALKER_VERSION` exported from the Time Series package | PRD-4.3, WI-4.3.3 | Done (PR #211, PR #216, PR #218) |
 
-If an accepted contract does not meet the need stated here, stop WI-5.1.6 and return the conflict to the PRD author. Do not add a private substitute to the orchestrator.
+If an accepted contract does not meet the need stated here, stop the affected slice and return the conflict to the PRD author. Do not add a private substitute to the orchestrator.
 
 ## Synthetic fixtures (WI-5.1.5)
 
@@ -221,11 +221,11 @@ The jump itself causes the `RISING` flag. The same history with an unchanged las
 
 The stricter input rules drafted under WI-1.1.12 and WI-2.1.7 are not requirements for WI-5.1.5. The values above are finite, fully specified and carry no surrounding whitespace, so they should not need to change when those rules are accepted.
 
-Thirty-date calendars, constant series, zero or missing priors, degraded current values, control warnings and injected service errors are not demonstration cases. WI-5.1.6 builds them inside its own tests.
+Thirty-date calendars, constant series, zero or missing priors, degraded current values, control warnings and injected service errors are not demonstration cases. The v2 slices build them inside their own tests, as allocated in "Test intent for the v2 run".
 
-## Entry point and request (WI-5.1.6)
+## Entry point and request (WI-5.1.7)
 
-Export `start_daily_run_v2`, `DailyRunResultV2` and the supporting v2 types from `src/orchestrators/daily_risk_investigation/`.
+Export `start_daily_run_v2`, `DailyRunResultV2` and the supporting v2 types from `src/orchestrators/daily_risk_investigation/`. The export is part of WI-5.1.8. The `RiskUnit` type and the `supersedes_run_id` model field are part of WI-5.1.6.
 
 ```python
 def start_daily_run_v2(
@@ -303,7 +303,7 @@ Any change to the v2 fields, enums, routing, completion or identity rules requir
 | `FAILED` | A selected target had a control or walker service error | Profile, history, control handoff and every result or error returned |
 | `ASSESSED` | A control assessment was returned and no service failed, even when trust is blocked or unresolved | Assessment, profile, history and control handoff |
 
-## Routing and trust gate (WI-5.1.6)
+## Routing and trust gate (rules: WI-5.1.6, calls: WI-5.1.7)
 
 ### 1. Readiness and selection
 
@@ -438,6 +438,8 @@ Use the first row that applies for `terminal_status`.
 
 ## Run identity (WI-5.1.6)
 
+WI-5.1.6 owns the manifest and the run ID. WI-5.1.8 owns the proof that results are byte-identical in a new process.
+
 Canonical JSON has sorted object keys, `,` and `:` separators without spaces, unescaped non-ASCII characters, ISO dates and preserved array order. It rejects non-finite numbers. Encode it as UTF-8. This matches Python's `json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)` on Pydantic JSON-mode output.
 
 `manifest` holds:
@@ -449,7 +451,7 @@ Canonical JSON has sorted object keys, `,` and `:` separators without spaces, un
 
 Equal inputs give byte-identical result JSON, including in a new process. Any change to the request, a pack or a version gives a different run ID, even when the snapshot ID is reused.
 
-## Saved results (WI-5.1.6)
+## Saved results (WI-5.1.8)
 
 Building a result and reloading one from JSON apply the same rules. A contradiction raises `ValueError`. Validation retrieves no fixtures, calculates no risk statistics and calls no walker entry point. It proves that the result is consistent with itself. Proving the source content requires a replay with the original packs.
 
@@ -470,9 +472,9 @@ Then require:
 
 Repeated targets have the same hierarchy scope, legal entity, node level and node ID. Apart from display names, their evidence, outcomes and actions must be identical. Reject opposing results for one scope even if each is consistent alone.
 
-## Telemetry (WI-5.1.6)
+## Telemetry (WI-5.1.7)
 
-Emit one `daily_run_v2` event for each returned result through the shared `emit_operation`, using the shared mapping from terminal status and `include_trace_context=False`. Include `run_id`, `snapshot_id`, `orchestrator_version`, `quant_version`, `time_series_version`, `requested_count` and `assessed_count`. The three versions equal the manifest values and are present in every event, including when no walker runs. The two walker versions have separate names because one run can use both walkers. Never log packs, results or evidence. Extend the `src/orchestrators/` note in the adoption matrix. Shared infrastructure does not change.
+Emit one `daily_run_v2` event for each returned result through the shared `emit_operation`, using the shared mapping from terminal status and `include_trace_context=False`. Include `run_id`, `snapshot_id`, `orchestrator_version`, `quant_version`, `time_series_version`, `requested_count` and `assessed_count`. The three versions equal the manifest values and are present in every event, including when no walker runs. The two walker versions have separate names because one run can use both walkers. Never log packs, results or evidence. WI-5.1.8 extends the `src/orchestrators/` note in the adoption matrix. Shared infrastructure does not change.
 
 ## Acceptance criteria
 
@@ -485,18 +487,28 @@ WI-5.1.5:
 - `jump` and `failed` share one risk pack, as do `flat` and `flat-failed`; the clean and failed control packs differ only in `data_version` and the final-day reconciliation check
 - existing fixture files, default indexes and v1 results are unchanged
 
+Each criterion below has one owner. The work items state where another slice checks it again.
+
 WI-5.1.6:
+
+- no result names a cause, and a held target never receives `REQUEST_ATTRIBUTION`
+- a reused snapshot ID with changed content, versions or calendar gives a new run ID
+
+WI-5.1.7:
 
 - every synthetic case returns the result in "Expected v2 results for the synthetic cases"
 - every requested target is accounted for in order, including first, last, all missing, repeated and blocked targets; a run with no assessed target never completes cleanly
 - neither walker is called on a control hold, a degraded current value, or a missing or degraded comparison
 - contradictory control, risk or walker evidence raises `ValueError` before it can affect a returned result
-- no result names a cause, and a held target never receives `REQUEST_ATTRIBUTION`
-- a reused snapshot ID with changed content, versions or calendar gives a new run ID
+
+WI-5.1.8:
+
 - saved results reload without retrieval, and every rule in "Saved results" has a rejection test
 - v1 results, run IDs and events are unchanged
 
-## Test intent for WI-5.1.6
+## Test intent for the v2 run
+
+WI-5.1.7 owns every bullet except "Altered saved results", which WI-5.1.8 owns. WI-5.1.6 also checks the quality rule under "Prior values" and the model field under "Correction links". WI-5.1.8 checks correction links again on reload.
 
 Beyond the synthetic cases, cover these with test-local packs:
 
@@ -512,7 +524,11 @@ Beyond the synthetic cases, cover these with test-local packs:
 ## Issue decomposition guidance
 
 1. WI-5.1.5 builds the synthetic packs, their documentation and tests. It can start as soon as this PRD is accepted.
-2. WI-5.1.6 adds the v2 entry point, result contract, routing, replay and saved-result validation. It starts only after WI-5.1.5 and every contract in "Dependencies and sequencing" are on `main`.
+2. WI-5.1.6 adds the v2 result types, the manifest and run ID, the pure routing rules and the checks on one target's evidence. It starts only after WI-5.1.5 and every contract it needs from "Dependencies and sequencing" are on `main`.
+3. WI-5.1.7 adds `start_daily_run_v2` for live inputs: request checks, the control gate, retrieval, walker calls, final profile checks and telemetry. It starts after WI-5.1.6 merges.
+4. WI-5.1.8 adds the run-level and saved-result checks, replay in a new process, the public exports and the adoption matrix note. It starts after WI-5.1.7 merges and the open question below is decided.
+
+Each slice is one PR. No v2 name is exported from the package before WI-5.1.8.
 
 ## Reviewer guidance
 
@@ -542,4 +558,4 @@ ADR-002 and ADR-003 require version metadata but set no reload rule. The archive
 
 The PRD author, an AI model, recommends option A. No stored evidence in such a run depends on the older walker rules, and the run ID still protects the recorded version. This recommendation is not a decision. After the owner decides, add the rule to "Saved results" before WI-5.1.8 starts.
 
-None for WI-5.1.5. WI-5.1.6 has no open workflow decision, and the dependency table is satisfied. The repository owner approved the three-part split on 2026-12-27. Coding starts once the split work items are ready.
+WI-5.1.5, WI-5.1.6 and WI-5.1.7 have no open workflow decision. WI-5.1.6 is ready for coding.

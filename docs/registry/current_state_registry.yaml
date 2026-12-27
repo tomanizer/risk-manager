@@ -29,7 +29,7 @@ module_dashboards:
       interpretation. Multi-walker orchestration (WI-5.1.6 to WI-5.1.8) is not built, and
       governance-ready narrative output beyond typed handoff is still missing.
     current_mvp_blockers:
-      - Daily Risk Investigation Orchestrator v2 implementation (PRD-5.1-v2; WI-5.1.6 to WI-5.1.8) is not built. The repository owner approved the three-part split on 2026-12-27; the work items are being written.
+      - Daily Risk Investigation Orchestrator v2 implementation (PRD-5.1-v2; WI-5.1.6 to WI-5.1.8) is not built. The repository owner approved the three-part split on 2026-12-27. WI-5.1.6 is ready; WI-5.1.7 is blocked by WI-5.1.6, and WI-5.1.8 by WI-5.1.7.
     not_required_for_mvp:
       - Market Context Walker
       - Critic / Challenge Walker
@@ -160,9 +160,9 @@ module_dashboards:
           PRD-5.1-v2 is the multi-walker contract. Only the v1 control-gate flow is
           implemented. The v2 fixtures (WI-5.1.5) are on main; WI-5.1.6 to WI-5.1.8 are not built.
         next_slice: >-
-          Issue Planner writes the three approved parts: WI-5.1.6 (contracts, identity and
-          routing policy), WI-5.1.7 (live run) and WI-5.1.8 (saved results, replay and
-          public export). Coding starts with WI-5.1.6 once PM marks it ready.
+          Coding Agent builds WI-5.1.6 (contracts, identity and routing policy), which is
+          ready. WI-5.1.7 (live run) is blocked by WI-5.1.6. WI-5.1.8 (saved results, replay
+          and public export) is blocked by WI-5.1.7 and an open question in PRD-5.1-v2.
       - component_ref: WALKER-GOVERNANCE-REPORTING
         layer: walker
         current_state: not_started
@@ -247,8 +247,9 @@ module_dashboards:
           Series), and the PRD is not yet authored.
     in_progress_items: []
     next_recommended_slices:
-      - "Write the three approved parts of the multi-walker daily run as work items (WI-5.1.6, WI-5.1.7, WI-5.1.8) — Issue Planner."
-      - "Deliver WI-5.1.6, then WI-5.1.7, then WI-5.1.8 per PRD-5.1-v2 — Coding Agent, once PM marks each one ready. Upstream contracts and WI-5.1.5 are on main."
+      - "Deliver WI-5.1.6 (contracts, identity and routing policy) per PRD-5.1-v2 — Coding Agent. It is ready."
+      - "Then deliver WI-5.1.7 (live run) and WI-5.1.8 (saved results, replay and public export) in that order. Each is blocked until the one before it merges. WI-5.1.7 also needs the index exception fix specified in PRD-1.1-v2, which has no work item yet."
+      - "Decide the open question in PRD-5.1-v2 on saved runs that name an older walker version — repository owner. It blocks WI-5.1.8 only."
       - "[Post-MVP] Author Governance / Reporting Walker v1 PRD. The interpretive implementations it needs are on main (PRD-4.2-v2 Quant, PRD-4.3 Time Series)."
       - "[Post-MVP near-term priority] Author production integration PRD for live-data and database persistence."
     post_mvp_enhancements:
@@ -258,7 +259,8 @@ module_dashboards:
       - Critic / Challenge Walker
       - Human workflow and UX layer
       - richer production operations and scheduling
-    open_questions: []
+    open_questions:
+      - "Must a saved v2 run reload when its manifest names an older version of a walker that returned no result in that run? Owner: repository owner. Blocks WI-5.1.8 only. Options are in PRD-5.1-v2, Open questions."
     closed_decisions:
       - id: DECISION-MVP-01
         date: "2026-04-19"
@@ -302,6 +304,7 @@ module_dashboards:
       - "2026-12-27: PRs #210 to #227 merged. Quant Walker v2 (WI-4.2.5 to WI-4.2.7) and Time Series Walker v1 (WI-4.3.2 to WI-4.3.4) are implemented; risk observation, profile history and control input checks (WI-1.1.12, WI-1.1.13, WI-2.1.7) and synthetic daily VaR packs (WI-5.1.5) are on main. WI-5.1.6 is not built."
       - "2026-12-27: Repository owner approved the three-part split of WI-5.1.6. PM assigned WI-5.1.6 (contracts, identity and routing policy), WI-5.1.7 (live run) and WI-5.1.8 (saved results, replay and public export). None is built."
       - "2026-12-27: WI-MAINT-7A is done. PR #228 merged as df99832 and removed the retired Gemini review step from the review procedure. No Module 1 capability changed."
+      - "2026-12-27: The split work items, written by a model, are planned but none is built. WI-5.1.6 is ready, WI-5.1.7 is blocked by WI-5.1.6 and WI-5.1.8 is blocked by WI-5.1.7. PRD-5.1-v2 now assigns each requirement to one of the three, and records one open question for the repository owner that blocks WI-5.1.8 only."
 
 components:
   modules:
@@ -495,7 +498,7 @@ components:
         - multi-walker synthesis
         - governance-ready downstream path
       next_recommended_slices:
-        - Deliver WI-5.1.6, WI-5.1.7 and WI-5.1.8 in that order per PRD-5.1-v2, once the split work items are written and ready.
+        - Deliver WI-5.1.6, WI-5.1.7 and WI-5.1.8 in that order per PRD-5.1-v2. WI-5.1.6 is ready; the other two are blocked in sequence.
     - id: ORCH-LIMIT-BREACH
       name: Limit Breach
       status: proposed
