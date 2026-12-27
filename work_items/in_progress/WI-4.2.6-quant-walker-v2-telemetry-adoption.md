@@ -2,14 +2,7 @@
 
 ## Status
 
-**BLOCKED** - gated on WI-4.2.5 (interpretive logic) merging on `main`.
-
-## Blocker
-
-- Quant Walker v2 must first return `QuantInterpretation` on `main` so telemetry can be wired against the settled public output and status mapping.
-- WI-4.2.5 itself waits for a human to merge the PRD-4.2-v2 changes (5c40a8e and 5e4a5d2) or approve stacking on them.
-
-**Owner:** Coding Agent completes WI-4.2.5 -> human merge -> PM moves this WI to `ready/`.
+**IN PROGRESS** on a stack. On 2026-12-25 the repository owner approved building this item on reviewed but unmerged code as well as specs. The branch carries the unmerged WI-4.2.5 code at `4b91018`, which includes the PRD-4.2-v2 changes (5c40a8e and 5e4a5d2). This is not merge approval of the result. Merge order is unchanged: the PRD changes, then WI-4.2.5, then this item.
 
 ## Linked PRD
 
@@ -109,15 +102,13 @@ Reference only: commit 46f1a5c on codex/daily-var-attribution (3dc2e89).
 
 ## Suggested agent
 
-Coding Agent (after unblock)
+Coding Agent
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-*Blocked until WI-4.2.5 completes; when unblocked, all must hold:*
-
-1. **Linked contract** - PRD-4.2-v2 is merged and WI-4.2.5 has landed the public `QuantInterpretation` behavior on `main`.
+1. **Linked contract** - Met by the owner's stack approval recorded in Status; the PRD-4.2-v2 changes and WI-4.2.5 still merge first.
 2. **Scope clarity** - Telemetry wiring, telemetry tests, and adoption-matrix note update only.
-3. **Dependency clarity** - Interpretive logic is already stable; shared telemetry contract is already canonical.
+3. **Dependency clarity** - Interpretive logic passed independent review but is unmerged; shared telemetry contract is already canonical.
 4. **Target location** - `src/walkers/quant/walker.py`, quant walker telemetry tests, and `docs/shared_infra/adoption_matrix.md` are explicit.
 5. **Acceptance clarity** - Event count, payload fields, and status mapping are concrete and reviewable.
 6. **Test clarity** - caplog-style tests and logging reset behavior are explicit.
