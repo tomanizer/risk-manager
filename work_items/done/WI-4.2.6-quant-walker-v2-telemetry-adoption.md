@@ -2,6 +2,16 @@
 
 ## Status
 
+**DONE** - Merged to `main` on 2026-12-27: [PR #226](https://github.com/tomanizer/risk-manager/pull/226). WI-4.2.5 merged first, in PR #225. The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. The agent review passed at 5ad975a. The final commit df819c0, a merge of `main`, had CI and Codex checks but no separate agent review. Agent and Codex reviews are model output, not human approval.
+
+## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time. The merges on 2026-12-27 cleared every condition below.
+
 **IN PROGRESS** on a stack. On 2026-12-25 the repository owner approved building this item on reviewed but unmerged code as well as specs. The branch carries the unmerged WI-4.2.5 code at `4b91018`, which includes the PRD-4.2-v2 changes (5c40a8e and 5e4a5d2). This is not merge approval of the result. Merge order is unchanged: the PRD changes, then WI-4.2.5, then this item.
 
 ## Linked PRD
@@ -106,9 +116,9 @@ Coding Agent
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Met by the owner's stack approval recorded in Status; the PRD-4.2-v2 changes and WI-4.2.5 still merge first.
+1. **Linked contract** - Met. The PRD-4.2-v2 changes and WI-4.2.5 merged first.
 2. **Scope clarity** - Telemetry wiring, telemetry tests, and adoption-matrix note update only.
-3. **Dependency clarity** - Interpretive logic passed independent review but is unmerged; shared telemetry contract is already canonical.
+3. **Dependency clarity** - Interpretive logic merged in PR #225; shared telemetry contract is already canonical.
 4. **Target location** - `src/walkers/quant/walker.py`, quant walker telemetry tests, and `docs/shared_infra/adoption_matrix.md` are explicit.
 5. **Acceptance clarity** - Event count, payload fields, and status mapping are concrete and reviewable.
 6. **Test clarity** - caplog-style tests and logging reset behavior are explicit.
@@ -119,4 +129,4 @@ Coding Agent
 ## Residual notes for PM / downstream
 
 - Keep this slice separate from replay tests so review can focus on logging behavior and adoption evidence.
-- WI-4.2.7 stays blocked until this telemetry-adopted implementation is the public `main` baseline.
+- WI-4.2.7 followed this item and is done (PR #227).

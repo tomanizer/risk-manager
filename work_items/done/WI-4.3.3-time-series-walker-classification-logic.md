@@ -2,9 +2,19 @@
 
 ## Status
 
+**DONE** - Merged to `main` on 2026-12-27: the handoff contract in [PR #216](https://github.com/tomanizer/risk-manager/pull/216) and the implementation in [PR #218](https://github.com/tomanizer/risk-manager/pull/218). WI-4.3.2 merged first, in PR #211. The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. For PR #218, the agent review passed at c40505d. The next commit, 1bee298, changed only one dependency line in this work item. The final commit ac76e46, a merge of `main`, had CI and Codex checks but no separate agent review. Agent and Codex reviews are model output, not human approval.
+
+## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time. The merges on 2026-12-27 cleared every condition below.
+
 **IN PROGRESS** on a stack. On 2026-12-25 the repository owner explicitly approved building this item on its reviewed, unmerged specs. The branch also carries the reviewed, unmerged WI-4.3.2 code at `3e9711d`. Merge order is unchanged: WI-4.3.2 and spec `5c40a8e` first, then this code.
 
-## Blockers before this item was started
+### Blockers before this item was started
 
 | Blocker | Owner | What clears it |
 | --- | --- | --- |
@@ -197,9 +207,9 @@ Coding Agent
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - PRD-4.3 is linked. Met by the owner's stack approval recorded in Status; the handoff contract still merges first.
+1. **Linked contract** - PRD-4.3 is linked. Met. The handoff contract merged first, in PR #216.
 2. **Scope clarity** - Entry-point behavior, classification and the handoff check only; no telemetry.
-3. **Dependency clarity** - WI-4.3.2 is reviewed but unmerged; this branch carries its code, and it merges first.
+3. **Dependency clarity** - WI-4.3.2 is done (PR #211).
 4. **Target location** - Time Series Walker package and tests are explicit.
 5. **Acceptance clarity** - Classification, delegation, error, replay and handoff criteria are concrete.
 6. **Test clarity** - Truth-table, parity, replay and handoff tests are explicit.

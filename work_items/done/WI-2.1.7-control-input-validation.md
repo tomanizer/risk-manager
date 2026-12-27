@@ -2,6 +2,16 @@
 
 ## Status
 
+**DONE** - Merged to `main` on 2026-12-27: the specification in [PR #219](https://github.com/tomanizer/risk-manager/pull/219) and the implementation in [PR #220](https://github.com/tomanizer/risk-manager/pull/220). The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
+
+## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time. The merges on 2026-12-27 cleared every condition below.
+
 **IN PROGRESS. Spec reviewed, human stack approval given.** Coding started on a local stack before any human approval. On 2026-12-25 the repository owner explicitly approved building this item on its reviewed, unmerged specs. The spec must still merge before this code, or ahead of it in the same stack.
 
 This item matches PRD-2.1 at spec commit `7c5de31`, which passed independent review and is not merged to `main`. The owner has approved carrying it in the same stack below the code change. If the PRD text changes, recheck this item first.
@@ -38,7 +48,7 @@ Complete, in `work_items/done/`:
 - WI-2.1.6-shared-evidence-ref-extraction
 - WI-5.1.2-stage-execution-end-to-end (used by the pinned handoff test)
 
-Outstanding: human merge or stacked delivery of the reviewed PRD-2.1 change at `7c5de31`.
+Merged first: the PRD-2.1 change at `7c5de31` (PR #219).
 
 ## Scope
 
@@ -216,9 +226,9 @@ Coding Agent, after the condition in Status is met. Independent Review Agent nex
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Met for stacked delivery: the PRD at `7c5de31` is reviewed and the owner has approved the stack. It must still merge before this code, or ahead of it in the same stack.
+1. **Linked contract** - Met. The PRD change at `7c5de31` merged in PR #219, before this code.
 2. **Scope clarity** - Met. One outcome: control input and assessment consistency checks.
-3. **Dependency clarity** - Work items are done. The same merge condition applies to the spec.
+3. **Dependency clarity** - Met. Work items are done and the spec is merged.
 4. **Target location** - Met. Eight named files.
 5. **Acceptance clarity** - Met. Twenty-two pass/fail criteria.
 6. **Test clarity** - Met. Existing coverage and twenty tests to add are listed.

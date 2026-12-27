@@ -5,7 +5,7 @@
 - **PRD ID:** PRD-5.1-v2
 - **Title:** Daily Risk Investigation Orchestrator v2, multi-walker investigation of a daily VaR move
 - **Phase:** Phase 2
-- **Status:** Ready for implementation for WI-5.1.5 only. WI-5.1.6 waits for the contracts listed in "Dependencies and sequencing".
+- **Status:** Ready for implementation. WI-5.1.5 is on `main` (PR #222). The contracts that WI-5.1.6 needs are also on `main`, but WI-5.1.6 is not built. The repository owner approved its three-part split on 2026-12-27, and the split work items are being written.
 - **Layer:** Orchestrator
 - **Primary owner:** Technical Owner, Daily Risk Investigation
 - **Process owner:** Market Risk Process Owner
@@ -52,21 +52,21 @@ The v2 result has its own type and run ID. Both IDs use the `drun_` prefix, so c
 
 WI-5.1.5 depends only on contracts already implemented on `main`: the PRD-1.1-v2 and PRD-2.1 pack models and services, and the shared `EvidenceRef`. It must not import or wait for anything in the table below.
 
-WI-5.1.6 waits for every row. "Not accepted" means that no merged PRD defines the contract. "Specified" means that a branch commit defines it: the specification is not merged and the contract is not implemented on `main`, so the row is still open. This PRD states what the workflow needs from each one and does not define it.
+WI-5.1.6 waits for every row. "Done" means that both the specification and the implementation of the contract are on `main`. Every row has been done since 2026-12-27. This PRD states what the workflow needs from each one and does not define it.
 
 | Contract needed by WI-5.1.6 | Owner | State at this revision |
 | --- | --- | --- |
-| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12 | Drafted, not accepted |
-| Validated control input, and `validate_assessment` with and without a controls index | PRD-2.1, WI-2.1.7 | Drafted, not accepted |
-| `PROFILE_WINDOW_DAYS`: the public length of the default profile window, 60 | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, reviewed, not merged |
-| `get_profile_dates`: the business dates of that window from the pinned calendar, including dates without data | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, reviewed, not merged |
-| `validate_profile_history`: rejects a summary, profile or history that disagrees with the pinned risk index | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, reviewed, not merged |
-| `validate_saved_profile_history`: checks a stored profile against its stored history and dates without retrieval | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, reviewed, not merged |
-| `validate_saved_profile_sources`: checks that all stored targets agree on snapshot IDs and dates without retrieval | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, reviewed, not merged |
-| `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Accepted, not implemented |
-| `assess_time_series` returning `TimeSeriesAssessment`, with telemetry | PRD-4.3, WI-4.3.2 to WI-4.3.4 | Accepted, not implemented |
-| `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, WI-4.2.5 | Specified at 5c40a8e, under review, not merged |
-| `TimeSeriesAssessment.validate_for_handoff()`, and `WALKER_VERSION` exported from the Time Series package | PRD-4.3, WI-4.3.3 | Specified at 5c40a8e, under review, not merged |
+| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12 | Done (PR #212, PR #213) |
+| Validated control input, and `validate_assessment` with and without a controls index | PRD-2.1, WI-2.1.7 | Done (PR #219, PR #220) |
+| `PROFILE_WINDOW_DAYS`: the public length of the default profile window, 60 | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
+| `get_profile_dates`: the business dates of that window from the pinned calendar, including dates without data | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
+| `validate_profile_history`: rejects a summary, profile or history that disagrees with the pinned risk index | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
+| `validate_saved_profile_history`: checks a stored profile against its stored history and dates without retrieval | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
+| `validate_saved_profile_sources`: checks that all stored targets agree on snapshot IDs and dates without retrieval | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
+| `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Done (PR #217, PR #225, PR #226, PR #227) |
+| `assess_time_series` returning `TimeSeriesAssessment`, with telemetry | PRD-4.3, WI-4.3.2 to WI-4.3.4 | Done (PR #211, PR #218, PR #224) |
+| `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, WI-4.2.5 | Done (PR #216, PR #225) |
+| `TimeSeriesAssessment.validate_for_handoff()`, and `WALKER_VERSION` exported from the Time Series package | PRD-4.3, WI-4.3.3 | Done (PR #211, PR #216, PR #218) |
 
 If an accepted contract does not meet the need stated here, stop WI-5.1.6 and return the conflict to the PRD author. Do not add a private substitute to the orchestrator.
 
@@ -74,7 +74,7 @@ If an accepted contract does not meet the need stated here, stop WI-5.1.6 and re
 
 ### Deliverable
 
-Create the module scripts/daily_var_fixtures.py (plain text until it exists on `main`). It builds typed packs in memory from the existing `RiskSummaryFixturePack` and `ControlsIntegrityFixturePack` models. It writes no pack files and leaves the existing sparse packs, default indexes and schemas unchanged. Add a section to `fixtures/README.md` covering the calendar, units, cases and replay inputs. Put tests in tests/unit/scripts/test_daily_var_fixtures.py.
+Create the module scripts/daily_var_fixtures.py (on `main` since PR #222). It builds typed packs in memory from the existing `RiskSummaryFixturePack` and `ControlsIntegrityFixturePack` models. It writes no pack files and leaves the existing sparse packs, default indexes and schemas unchanged. Add a section to `fixtures/README.md` covering the calendar, units, cases and replay inputs. Put tests in tests/unit/scripts/test_daily_var_fixtures.py.
 
 Public names:
 
@@ -524,4 +524,4 @@ Beyond the synthetic cases, cover these with test-local packs:
 
 ## Open questions
 
-None for WI-5.1.5. WI-5.1.6 has no open workflow decision, but it cannot start until the dependency table is satisfied.
+None for WI-5.1.5. WI-5.1.6 has no open workflow decision, and the dependency table is satisfied. The repository owner approved the three-part split on 2026-12-27. Coding starts once the split work items are ready.

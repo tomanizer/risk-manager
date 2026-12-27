@@ -44,11 +44,11 @@ Walker v2 does **not** introduce new quantitative semantics. All deterministic r
 
 ## Why this is the v2 slice
 
-The v1 delegate boundary is now established and tested on `main` (WI-4.2.2). Per Module 1 MVP definition (`docs/roadmap/module_1_var_dashboard.md`, generated from `docs/registry/current_state_registry.yaml`), Module 1 MVP requires actual walker inference over the deterministic risk change output, not bare delegation. The Quant Walker **implementation** on `main` is still **delegate-only** until WI-4.2.5 lands. The typed contracts merged under WI-4.2.4 (PR #193), and WI-4.2.5–4.2.7 remain; the registry names the first MVP blocker as **interpretive implementation** (this PRD’s contract plus those coding slices), not a missing v2 specification.
+The v1 delegate boundary is now established and tested on `main` (WI-4.2.2). Per Module 1 MVP definition (`docs/roadmap/module_1_var_dashboard.md`, generated from `docs/registry/current_state_registry.yaml`), Module 1 MVP requires actual walker inference over the deterministic risk change output, not bare delegation. The Quant Walker **implementation** of this PRD is on `main`: the typed contracts merged under WI-4.2.4 (PR #193), and WI-4.2.5, WI-4.2.6 and WI-4.2.7 merged on 2026-12-27 (PR #225, PR #226 and PR #227). The interpretive implementation is therefore no longer an MVP blocker in the registry.
 
 With **PRD-4.2-v2** merged, this document is the authoritative contract for Quant Walker v2 output. Downstream work depends on it as follows:
 
-1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Drafting can reference this PRD in parallel; wiring and consumption remain gated on `summarize_change` **returning the typed output on `main`** (WI-4.2.5–4.2.7). The output type itself is already there (WI-4.2.4, PR #193).
+1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Wiring and consumption were gated on `summarize_change` **returning the typed output on `main`**. It has done so since WI-4.2.5 (PR #225). The orchestrator does not consume it yet: WI-5.1.6 is not built.
 2. **Governance / Reporting Walker v1 PRD** (post-MVP, near-term per DECISION-MVP-02 in the same dashboard) — deferred until **Time Series Walker v1** output types are contracted; Quant v2 is contracted here (PRD-4.2-v2).
 
 This PRD closes every Open Question from PRD-4.2 v1 that is required for Module 1 MVP, defines the typed downstream contract that PRD-5.1-v2 will reference verbatim, and provides issue decomposition guidance for the Issue Planner.
@@ -508,8 +508,8 @@ This table also applies to the Time Series Walker (PRD-4.3).
 
 #### Version and telemetry
 
-- `QUANT_WALKER_VERSION` stays `v2.0.0`. The method adds no field, vocabulary member or inference rule, and `main` has not yet returned an interpretation under that version.
-- The percentage decisions of 2026-12-25 do not change the version for the same reason: no released code applies the inference rules yet. Once WI-4.2.5 is on `main`, any change to a cutoff or to the tolerance requires a new version.
+- `QUANT_WALKER_VERSION` stays `v2.0.0`. The method adds no field, vocabulary member or inference rule, and `main` had not returned an interpretation under that version when the method was specified.
+- The percentage decisions of 2026-12-25 did not change the version for the same reason: no released code applied the inference rules at that time. WI-4.2.5 is now on `main` (PR #225), so any change to a cutoff or to the tolerance requires a new version.
 - The method emits no event. "Exactly one event per invocation" continues to apply to `summarize_change` only, and the adoption matrix does not change because of it.
 
 #### Delivery and dependencies

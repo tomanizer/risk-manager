@@ -2,6 +2,16 @@
 
 ## Status
 
+**DONE** - Merged to `main` on 2026-12-27: [PR #224](https://github.com/tomanizer/risk-manager/pull/224). WI-4.3.2 and WI-4.3.3 merged first, in PR #211 and PR #218. The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
+
+## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time. The merges on 2026-12-27 cleared every condition below.
+
 **IN PROGRESS** on a stack. On 2026-12-25 the repository owner approved building this item on reviewed but unmerged code as well as specs. The branch carries the unmerged WI-4.3.3 code at `1bee298`, which includes WI-4.3.2. This is not merge approval of the result. Merge order is unchanged: WI-4.3.2 and spec `5c40a8e`, then WI-4.3.3, then this item.
 
 ## Linked PRD
@@ -121,7 +131,7 @@ Coding Agent
 
 1. **Linked contract** - PRD-4.3 and shared telemetry canon are linked.
 2. **Scope clarity** - Telemetry and adoption-matrix note only.
-3. **Dependency clarity** - WI-4.3.3 must merge first; the owner approved building on it before it merges.
+3. **Dependency clarity** - WI-4.3.3 is done (PR #218). It merged first.
 4. **Target location** - Walker telemetry tests and adoption matrix are explicit.
 5. **Acceptance clarity** - Event, payload, and adoption-note expectations are concrete.
 6. **Test clarity** - Telemetry success/error/validation paths are explicit.

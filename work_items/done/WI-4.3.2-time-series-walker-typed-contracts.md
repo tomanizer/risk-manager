@@ -2,11 +2,11 @@
 
 ## Status
 
-**IN PROGRESS** - PRD-4.3 is merged and materialized as WI-4.3.1 in `work_items/done/`. This is the contract-first implementation slice for the Time Series Walker v1.
+**DONE** - Merged to `main` on 2026-12-27: [PR #211](https://github.com/tomanizer/risk-manager/pull/211). The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
 
 ## Blocker
 
-- None.
+- None. Work complete.
 
 ## Linked PRD
 

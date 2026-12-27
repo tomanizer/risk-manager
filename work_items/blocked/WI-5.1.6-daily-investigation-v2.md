@@ -2,37 +2,35 @@
 
 ## Status
 
-**BLOCKED** - PRD-5.1-v2 allows this item to start only after WI-5.1.5 and every contract in its "Dependencies and sequencing" table are on `main`. None of them is there yet. The item is also too large for one PR and needs an approved split.
+**BLOCKED** - One gate remains: the repository owner's decision on the proposed three-part split. The item is too large for one PR. The specification, WI-5.1.5 and every contract in the PRD-5.1-v2 "Dependencies and sequencing" table have been on `main` since 2026-12-27. Nothing in this item is built on `main`.
+
+**Decision, 2026-12-27:** the repository owner approved the three-part split. PM assigned WI-5.1.6 to slice A, WI-5.1.7 to slice B and WI-5.1.8 to slice C. This replaces every statement in this file that the split is undecided or unapproved. The item stays blocked until the Issue Planner has written the three items.
 
 ## Blocker
 
-### Contracts from the PRD dependency table
-
-"Specified" means that a reviewed branch commit defines the contract. The specification is not merged and the contract is not implemented on `main`, so every row is still open. Each specification and implementation needs a human merge.
-
-| Contract | Owner | State | What clears it |
-| --- | --- | --- | --- |
-| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12 | Specified at 917dccc. Code at fceee14, not merged | The specification and WI-1.1.12 merge |
-| Validated control input, and `validate_assessment` with and without a controls index | PRD-2.1, WI-2.1.7 | Specified at 7c5de31. Code under review, not merged | The specification and WI-2.1.7 merge |
-| `PROFILE_WINDOW_DAYS` | PRD-1.1-v2, WI-1.1.13 | Specified at 1a60379, not implemented on `main` | The specification, WI-1.1.12 and then WI-1.1.13 merge |
-| `get_profile_dates` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
-| `validate_profile_history` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
-| `validate_saved_profile_history` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
-| `validate_saved_profile_sources` | PRD-1.1-v2, WI-1.1.13 | As above | As above |
-| `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Accepted, not implemented | WI-4.2.5, WI-4.2.6 and WI-4.2.7 merge in order. The owner settled the percentage rule on 2026-12-25. Its PRD text at 5e4a5d2 is under independent review and not merged. |
-| `assess_time_series` returning `TimeSeriesAssessment`, with telemetry | PRD-4.3, WI-4.3.2 to WI-4.3.4 | Accepted, not implemented | WI-4.3.2, WI-4.3.3 and WI-4.3.4 merge in order |
-| `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, WI-4.2.5 | Specified at 5c40a8e, not implemented | The specification and WI-4.2.5 merge |
-| `TimeSeriesAssessment.validate_for_handoff()`, and `WALKER_VERSION` exported from the Time Series package | PRD-4.3, WI-4.3.3 | Specified at 5c40a8e, not implemented | The specification and WI-4.3.3 merge |
-
-The work items for WI-1.1.12, WI-1.1.13 and WI-2.1.7 exist on their own plan branches and not on this one. The updated Quant and Time Series items, including the move of WI-4.2.4 to `work_items/done/`, are on plan/walker-items-handoff. Candidate code on codex/daily-var-attribution does not clear a row.
-
-### Other blockers
-
 | Blocker | Owner | What clears it |
 | --- | --- | --- |
-| PRD-5.1-v2 is not on `main` | Human | It passed independent contract review, including the clarifications at 7ec2a47, and awaits merge |
-| WI-5.1.5 is not implemented on `main` | Coding Agent, Review Agent, then human | WI-5.1.5 merges |
-| The split below is not approved | PM, with the PRD / Spec Author if the PRD's decomposition guidance must change | PM records the decision and has work items with approved IDs created |
+| The split under "Proposed decomposition" is not approved | Repository owner, with the PRD / Spec Author if the PRD's decomposition guidance must change | The owner decides. PM then records the decision and has work items with approved IDs created. |
+
+### Cleared blockers
+
+"Done" means that both the specification and the implementation of the contract are on `main`. These merges do not approve the split.
+
+| Contract from the PRD dependency table | Owner | State | Merged in |
+| --- | --- | --- | --- |
+| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12 | Done | PR #212, PR #213 |
+| Validated control input, and `validate_assessment` with and without a controls index | PRD-2.1, WI-2.1.7 | Done | PR #219, PR #220 |
+| `PROFILE_WINDOW_DAYS` | PRD-1.1-v2, WI-1.1.13 | Done | PR #214, PR #215 |
+| `get_profile_dates` | PRD-1.1-v2, WI-1.1.13 | Done | PR #214, PR #215 |
+| `validate_profile_history` | PRD-1.1-v2, WI-1.1.13 | Done | PR #214, PR #215 |
+| `validate_saved_profile_history` | PRD-1.1-v2, WI-1.1.13 | Done | PR #214, PR #215 |
+| `validate_saved_profile_sources` | PRD-1.1-v2, WI-1.1.13 | Done | PR #214, PR #215 |
+| `summarize_change` returning `QuantInterpretation`, with telemetry and replay tests | PRD-4.2-v2, WI-4.2.5 to WI-4.2.7 | Done | PR #217, PR #225, PR #226, PR #227 |
+| `assess_time_series` returning `TimeSeriesAssessment`, with telemetry | PRD-4.3, WI-4.3.2 to WI-4.3.4 | Done | PR #211, PR #218, PR #224 |
+| `QuantInterpretation.validate_for_handoff()` | PRD-4.2-v2, WI-4.2.5 | Done | PR #216, PR #225 |
+| `TimeSeriesAssessment.validate_for_handoff()`, and `WALKER_VERSION` exported from the Time Series package | PRD-4.3, WI-4.3.3 | Done | PR #211, PR #216, PR #218 |
+
+PRD-5.1-v2 merged in PR #221 and WI-5.1.5 in PR #222. Candidate code on codex/daily-var-attribution is still unmerged and is not an accepted contract.
 
 ### PRD points settled at 7ec2a47
 
@@ -53,6 +51,8 @@ The repository owner confirmed the current text of PRD-5.1-v2 on each point. No 
 1. **Degraded control warning (lines 327 and 355):** the target still gets a caveated interpretation through `PROCEED_WITH_CAVEAT`, or a hold where a hold rule applies.
 2. **Time Series outlier with low Quant significance (lines 404 and 406):** the action stays `REVIEW_MOVE` when no earlier row in the action table applies. Time Series classifications do not change the action.
 3. **Correction links (line 256):** `supersedes_run_id` must be null or a complete run ID.
+
+**Clarification to point 1, 2026-12-27:** the target gets a caveated interpretation only if its risk quality is also `USABLE` or `HISTORY_LIMITED`. With any other quality, neither walker is called. The wording now matches PRD-5.1-v2. The owner's decision is unchanged.
 
 These decisions do not approve the split, a merge or stacked work for this item.
 
@@ -104,7 +104,7 @@ The last two need their own accepted contract. Do not carry them into any slice 
 - WI-4.2.7-quant-walker-v2-replay-determinism-tests
 - WI-4.3.4-time-series-walker-telemetry-adoption
 
-WI-5.1.4 is done. The last two carry the earlier Quant and Time Series work items in their sequences.
+All are done. The last two carry the earlier Quant and Time Series work items in their sequences.
 
 ## Target area
 
@@ -141,7 +141,7 @@ The probe also ran all ten synthetic cases. Quality, final handoff, driver, acti
 
 ## Proposed decomposition
 
-**Proposal only.** The slice labels are not work-item IDs. PM must approve the split and assign IDs before any file is created. The order is A, B, C. Each slice is one PR and starts after the previous one merges.
+**Proposal only.** The slice labels are not work-item IDs. The repository owner must approve the split, and PM must assign IDs, before any file is created. The order is A, B, C. Each slice is one PR and starts after the previous one merges.
 
 The commits cannot be assigned whole to slices: e01dbc2 and 8d9a2e3 each touch every layer, and f0c3563 also edits attribution code. Take the final file content at 3dc2e89, divide it as shown, and record the source commits in each PR.
 
@@ -205,7 +205,7 @@ Unit, integration and replay tests as allocated above. Every item in the PRD's "
 
 ## Stop conditions
 
-- Any row in the blocker table is not cleared, or its accepted contract does not meet the PRD's stated need. Return the conflict to the PRD author.
+- A contract in the "Cleared blockers" table does not meet the PRD's stated need. Return the conflict to the PRD author.
 - A slice needs a private copy of an upstream rule, a change to v1, or a change to shared infrastructure.
 - A slice needs `validated_daily_json()` or attribution code.
 - The split has not been approved.
@@ -219,16 +219,16 @@ Unit, integration and replay tests as allocated above. Every item in the PRD's "
 
 ## Suggested agent
 
-PM / Coordination Agent for the split and dependency tracking. Coding Agent only after unblock.
+PM / Coordination Agent to record the owner's decision on the split. Coding Agent only after unblock.
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Fails until PRD-5.1-v2 is merged. The five review points are settled at 7ec2a47.
-2. **Scope clarity** - Scope is explicit, but the item is too large for one PR until the split is approved.
-3. **Dependency clarity** - Fails. Dependencies are listed and unresolved.
+1. **Linked contract** - Met. PRD-5.1-v2 merged in PR #221. The five review points are settled at 7ec2a47.
+2. **Scope clarity** - Fails. Scope is explicit, but the item is too large for one PR until the split is approved.
+3. **Dependency clarity** - Met. Dependencies are listed and done.
 4. **Target location** - Met.
 5. **Acceptance clarity** - Met through the PRD and the slice table.
 6. **Test clarity** - Met at item level. Each approved slice needs its own list.
 7. **Evidence / replay** - Met.
-8. **Decision closure** - Fails. The owner settled the human decisions on 2026-12-25, but the split is not approved and the upstream contracts are not merged.
+8. **Decision closure** - Fails. The owner settled the human decisions on 2026-12-25 and the upstream contracts are merged, but the split is not approved.
 9. **Shared infra** - Met. Canon and adoption impact are stated.
