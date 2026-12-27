@@ -329,7 +329,7 @@ Call the Data Controller Walker once for each selected target, before any interp
 
 ### 3. Risk quality
 
-Get the window with `get_profile_dates` and the pinned history with `get_risk_history` over its first and last dates. Do this on a hold as well, so that the facts remain visible. Pass the summary and history to `validate_profile_history` before any walker call. This first check cannot cover the two volatility classifications, because a summary does not carry them. Step 4 checks the final profile. The comparison date is the one resolved by the service. Never substitute an earlier available value for a missing one.
+Get the window with `get_profile_dates` and the pinned history with `get_risk_history` over its first and last dates. Do this on a hold as well, so that the facts remain visible. Pass the summary and history to `validate_profile_history` before calling either analytical walker (Quant or Time Series). The Data Controller Walker has already run in step 2. This first check cannot cover the two volatility classifications, because a summary does not carry them. Step 4 checks the final profile. The comparison date is the one resolved by the service. Never substitute an earlier available value for a missing one.
 
 Use the first row that applies. The quality is `UNAVAILABLE` for skipped and excluded targets.
 
@@ -523,5 +523,23 @@ Beyond the synthetic cases, cover these with test-local packs:
 - Check that the orchestrator adds no calculation, trust rule or walker classification.
 
 ## Open questions
+
+One question is open, for the repository owner. It blocks WI-5.1.8 only.
+
+**Must a saved run reload when its manifest names an older version of a walker that returned no result in that run?** This arises when every target was held, unusable, excluded or skipped, and when that walker returned only errors.
+
+If a run holds a result from that walker, the answer is already settled: `validate_for_handoff()` rejects a result from another version (PRD-4.2-v2 and PRD-4.3), so the run is rejected. Without such a result, the text of this PRD supports both answers:
+
+- For rejecting: "Saved results" says that building and reloading apply the same rules, and "Run identity" takes the walker versions from the current constants even when no walker runs.
+- For reloading: none of the numbered "Saved results" rules compares the manifest with the current constants, and validation proves only that a result is consistent with itself.
+
+ADR-002 and ADR-003 require version metadata but set no reload rule. The archived v1 contract has no saved-result validation.
+
+| Option | Consequence |
+| --- | --- |
+| A. Reload it. Treat the manifest version as a record, and compare it with the current constant only through a returned walker result. | Held and blocked runs stay readable after a walker upgrade. An invented but nonblank version is not detected without a replay. Runs saved on the same day can differ in whether they reload. |
+| B. Reject it. Require both manifest versions to equal the current constants. | One simple rule for every run. Any walker upgrade makes all earlier saved runs unreadable by current code, even where the walker contributed nothing. They need the code of their own version. |
+
+The PRD author, an AI model, recommends option A. No stored evidence in such a run depends on the older walker rules, and the run ID still protects the recorded version. This recommendation is not a decision. After the owner decides, add the rule to "Saved results" before WI-5.1.8 starts.
 
 None for WI-5.1.5. WI-5.1.6 has no open workflow decision, and the dependency table is satisfied. The repository owner approved the three-part split on 2026-12-27. Coding starts once the split work items are ready.
