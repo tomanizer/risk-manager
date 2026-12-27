@@ -2,13 +2,14 @@
 
 ## Status
 
-**BLOCKED** - Slice B of the v2 daily run: the live run. The repository owner approved the split on 2026-12-27. This item starts after WI-5.1.6 merges.
+**BLOCKED** - Slice B of the v2 daily run: the live run. The repository owner approved the split on 2026-12-27. This item starts after WI-5.1.6 and WI-1.1.14 merge.
 
 ## Blocker
 
 | Blocker | Owner | What clears it |
 | --- | --- | --- |
 | The v2 types, run identity and routing rules are not on `main` | WI-5.1.6 | WI-5.1.6 merges |
+| Building a risk index raises `TypeError` for two kinds of invalid pack, where PRD-1.1-v2 requires `ValueError` | WI-1.1.14 | WI-1.1.14 merges |
 
 The other upstream contracts are on `main`. WI-5.1.6 lists them under "Verified upstream contracts".
 
@@ -42,20 +43,20 @@ Add `start_daily_run_v2`. It applies the control gate, sends eligible targets to
 New module v2.py, using the types and rules from WI-5.1.6:
 
 1. **Request checks** before any lookup, including a full match on `supersedes_run_id` (candidate difference 1, at entry).
-2. **Pinned inputs:** build both indexes once from the complete packs, and use the same packs for every call and for the manifest. Reject a snapshot ID that either pack holds for another date.
+2. **Pinned inputs:** build both indexes once from the complete packs, and use those indexes for every call. Pass each validated `index.pack` to `pin_inputs`, never the pack as supplied. Reject a snapshot ID that either pack holds for another date.
 3. **Readiness and selection,** with the v1 reason codes.
 4. **Control gate** for each selected target, checked with `validate_assessment` and the pinned controls index.
 5. **Facts and provisional quality,** with `validate_profile_history` on the summary and history before either analytical walker runs.
 6. **Interpretation** of eligible targets only, with `validate_for_handoff()` on each returned result.
 7. **Final profile checks** for every selected target, including on holds: shared fields equal the summary, then `validate_profile_history` on the profile (candidate difference 4).
-8. **Recorded quality, handoff, driver status, action and completion,** from the WI-5.1.6 rules.
+8. **Recorded quality, handoff, driver status, action and completion,** including `partial`, from the WI-5.1.6 functions.
 9. **Telemetry:** one `daily_run_v2` event for each returned result, with all three versions (candidate difference 5).
 
 ## Out of scope
 
 - Export from the package. Tests import from the submodules.
 - Run-level checks, recorded profile fields, repeated-scope checks and saved-result reload (WI-5.1.8)
-- A new routing rule, or a second copy of one from WI-5.1.6
+- A new rule, or a second copy of one from WI-5.1.6, including the `driver_status` and `partial` rules
 - The adoption matrix note (WI-5.1.8)
 - Any change to v1, a module, a walker or shared infrastructure
 - `validated_daily_json()` and all attribution code
@@ -64,6 +65,7 @@ New module v2.py, using the types and rules from WI-5.1.6:
 ## Dependencies
 
 - WI-5.1.6-daily-investigation-v2
+- WI-1.1.14-risk-index-error-type
 
 ## Target area
 
@@ -92,7 +94,8 @@ Changes needed:
 3. **Difference 5.** The event omits `quant_version` and `time_series_version`.
 4. **Imports.** The candidate tests import v2 from the package. Import from the submodules instead.
 5. **Error text.** One candidate test expects the walkers to say "contradicts its profile". The merged walkers say "does not follow from its profile". Change the test, not the walkers.
-6. **Missing cases.** The candidate has no test for a control snapshot missing from a ready run, a degraded assessment that still proceeds, a run on the first calendar date, a missing prior alongside other gaps, or a walker error in one of several targets.
+6. **Inline rules.** The candidate works out `driver_status` and `partial` in `v2.py`. Call the WI-5.1.6 functions instead.
+7. **Missing cases.** The candidate has no test for a control snapshot missing from a ready run, a degraded assessment that still proceeds, a run on the first calendar date, a missing prior alongside other gaps, or a walker error in one of several targets.
 
 ## Acceptance criteria
 
@@ -107,6 +110,7 @@ Further criteria:
 
 - The signature and defaults match the PRD exactly.
 - Every upstream call carries the same date, measure, scope and explicit snapshot ID. An omitted index resolves once, at intake.
+- The manifest pins the packs held by the rebuilt indexes. A malformed pack raises `ValueError` before pinning.
 - An altered lookup on a supplied index cannot make the evidence differ from the pinned pack.
 - On a hold, the target still carries its assessment or error, profile and history, with no interpretation.
 - If one walker fails, the other result is kept and still checked. If both fail, the profile is retrieved directly.
@@ -149,7 +153,7 @@ test_daily_v2_request.py:
 - `test_correction_links`: null, a valid v1 run ID, a valid v2 run ID, blank text, a case key, and a valid run ID followed by a newline
 - `test_snapshot_date_mismatch_in_either_pack`
 - `test_untyped_or_mismatched_index_is_rejected`
-- `test_altered_pack_is_rejected_before_pinning`
+- `test_altered_pack_is_rejected_before_pinning`: includes a set and a frozenset of snapshots and of rows, in each pack
 - `test_cleared_lookups_do_not_change_the_result`
 - `test_one_event_per_result`: exact fields for `jump`, `failed`, `missing-book` and `blocked`
 - `test_event_versions_equal_the_manifest`: with walker results and with no walker run
@@ -162,15 +166,15 @@ test_daily_v2_request.py:
 - Upstream evidence, caveats and typed errors are carried unchanged.
 - Repeated live calls with equal inputs return equal results. WI-5.1.8 owns replay in a new process.
 
-## Point to settle before promotion
+## Upstream defect
 
-This is not caused by the split and does not affect WI-5.1.6.
+PRD-5.1-v2 says a malformed pack raises `ValueError`. PRD-1.1-v2 requires the same when a `FixtureIndex` is built from an invalid pack ("Index construction", "Validation error channel" and "Case: invalid source pack").
 
-The PRD says a malformed pack raises `ValueError`. At df99832, building a risk index raises `TypeError` when an unchecked copy of the pack holds a set in place of a tuple of snapshots or rows. The controls index turns the same fault into `ValueError`. The pack is still rejected, and PRD-1.1-v2 does not name the exception. PM should ask the PRD author whether the risk module needs the same guard. Do not add a workaround to the orchestrator.
+At df99832 the risk index raises `TypeError` when an unchecked copy of the pack holds a set or frozenset in place of a tuple of snapshots or rows. The pack is still rejected. This is a code defect in the risk module against its merged contract, and no PRD decision is needed. WI-1.1.14 fixes it. Do not catch or convert the error in the orchestrator.
 
 ## Stop conditions
 
-- WI-5.1.6 is not on `main`, or its merged rules cannot produce a PRD result.
+- WI-5.1.6 or WI-1.1.14 is not on `main`, or the WI-5.1.6 merged rules cannot produce a PRD result.
 - An upstream contract does not meet the need stated in the PRD. Return the conflict to the PRD author.
 - The slice needs a change to v1, a module, a walker or shared infrastructure.
 - The slice appears to need a package export, `validated_daily_json()` or attribution code.
@@ -184,16 +188,16 @@ The PRD says a malformed pack raises `ValueError`. At df99832, building a risk i
 
 ## Suggested agent
 
-PM / Coordination Agent until WI-5.1.6 merges, then Coding Agent.
+PM / Coordination Agent until WI-5.1.6 and WI-1.1.14 merge, then Coding Agent.
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
 1. **Linked contract** - Met. PRD-5.1-v2 is on `main` (PR #221).
 2. **Scope clarity** - Met. One module and its tests, about 250 source lines.
-3. **Dependency clarity** - Fails until WI-5.1.6 merges.
+3. **Dependency clarity** - Fails until WI-5.1.6 and WI-1.1.14 merge.
 4. **Target location** - Met.
 5. **Acceptance clarity** - Met.
 6. **Test clarity** - Met. Integration and unit tests are named.
 7. **Evidence / replay** - Met.
-8. **Decision closure** - Met for the split. PM should settle the exception-type point above before promotion.
+8. **Decision closure** - Met. The exception type is settled by PRD-1.1-v2, and WI-1.1.14 owns the fix.
 9. **Shared infra** - Met. Canon and event impact are stated.

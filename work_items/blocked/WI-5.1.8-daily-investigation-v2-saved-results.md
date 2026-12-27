@@ -42,8 +42,9 @@ Make a saved v2 result reload under the same rules as a live one, then make v2 p
 In the contracts_v2.py module from WI-5.1.6:
 
 - check the recorded `delta_abs`, `delta_pct` and `history_points_used` in `profile` and both nested walker copies, before the risk model can fill in defaults
-- check a whole run against rules 1 to 7 in "Saved results", using the WI-5.1.6 routing rules, `validate_assessment` without an index, `validate_saved_profile_history` and `validate_saved_profile_sources`
+- check a whole run against rules 1 to 7 in "Saved results", using the WI-5.1.6 rule functions, including those for `driver_status` and `partial`, `validate_assessment` without an index, `validate_saved_profile_history` and `validate_saved_profile_sources`
 - accept only orchestrator version `2.0.0`, in both the result and the manifest (candidate difference 2)
+- check that each target's evidence has the run's scope, measure, date and snapshot, and the pack and walker versions in the manifest. WI-5.1.6 leaves this open.
 - require identical evidence, outcome and action for repeated targets, apart from display names
 
 In the package:
@@ -57,7 +58,7 @@ In the package:
 - `validated_daily_json()`, attribution exports, attribution source and attribution text in the package docstring or adoption matrix (candidate difference 3)
 - A storage format, file access, persistence or an export helper
 - Retrieval, risk calculation or a walker entry-point call during validation
-- A second copy of a routing, module or walker rule
+- A second copy of a WI-5.1.6, module or walker rule
 - A tolerance on any saved number
 - Any change to v1, a module, a walker or shared infrastructure
 - Any claim that a saved result is authentic. Only a replay with the original packs shows that.
@@ -93,7 +94,8 @@ Changes needed:
 2. **Difference 3.** Remove `validated_daily_json()`, its tests and every attribution export and note.
 3. **Error text.** One candidate test expects "contradicts its profile". The merged walkers say "does not follow from its profile". Change the test.
 4. **Test isolation.** Changing a request or manifest field also breaks the run ID. Recompute the ID in the test so that the named rule is what fails. The candidate's main rejection test checks only that some error is raised.
-5. **Missing cases.** The candidate has no rejection test for an altered `outcome`, `driver_status` or walker eligibility, a Boolean `history_points_used`, more than 60 profile dates, a pack version that differs from the manifest, or a walker version that differs from the manifest.
+5. **Inline rules.** The candidate works out `partial` in the run check and `driver_status` in the target check. Call the WI-5.1.6 functions instead.
+6. **Missing cases.** The candidate has no rejection test for an altered `outcome`, `driver_status` or walker eligibility, a Boolean `history_points_used`, more than 60 profile dates, a pack version that differs from the manifest, or a walker version that differs from the manifest.
 
 ## Acceptance criteria
 
