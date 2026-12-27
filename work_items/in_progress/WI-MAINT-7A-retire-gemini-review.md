@@ -37,7 +37,7 @@ Remove the Gemini code-review step from the repository's review procedure. The d
 ## Out of scope
 
 - Gemini API provider settings in `agent_runtime/config`, `.env.example`, and their tests (a different product)
-- Historical records in `work_items/done` and `docs/audits`
+- Historical records: completed work items and past audit reports
 - The drift scanner and its workflow
 - Deleting `GEMINI.md` or `.gemini/styleguide.md`
 
