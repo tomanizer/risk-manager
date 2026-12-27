@@ -147,6 +147,27 @@ Minimum required fields on each normalized control record are:
 
 If upstream data produces duplicate rows for the same uniqueness key, that is a normalization defect outside this service. This service must not invent a deduplication or winner-selection policy.
 
+### Control input validation
+
+Contradictory or incomplete control input must be rejected before any assessment is built. Every rejection in this section is a `ValueError` (a Pydantic `ValidationError` qualifies), never a `ServiceError`.
+
+| Rule | Applies to |
+| --- | --- |
+| `reason_codes`, `evidence_refs` and `is_row_degraded` must be present in every serialized check, even when empty or `false`. | Fixture schema, and serialized rows given to the pack model or the file loader |
+| `reason_codes` and `evidence_refs` must be lists (or tuples in Python input). Null and bare strings are rejected. | Fixture schema, pack model, file loader and typed constructors |
+| `is_row_degraded` must be a Boolean. Null, `0` and `"false"` are rejected, not coerced. | Fixture schema, pack model, file loader and typed constructor |
+| A `PASS` with `is_row_degraded = true` is rejected, because a pass cannot carry the required `CONTROL_ROW_DEGRADED` reason. | Fixture schema and `NormalizedControlRecord` |
+| The `ControlCheckResult` reason and evidence rules, and business rule 11, apply in full. | Fixture schema, `NormalizedControlRecord` and `ControlCheckResult` |
+| `service_version`, `data_version`, `calendar_basis` and each snapshot and row `snapshot_id` must contain a non-whitespace character. | Fixture schema, pack model and file loader |
+| `service_version`, `data_version` and each snapshot and row `snapshot_id` are exact replay identifiers. Leading or trailing whitespace is rejected, not stripped. | Fixture schema, and serialized input given to the pack model or the file loader |
+| The complete typed pack is revalidated, without coercion, when the index is built. A pack that fails, or whose values would change under validation, is rejected before any lookup. This covers typed copies that bypassed construction-time validation. | `ControlsIntegrityFixtureIndex` constructor and `build_index()` |
+
+Direct construction of a typed `NormalizedControlRecord` keeps its defaults: empty `reason_codes`, empty `evidence_refs` and `is_row_degraded = false`. The explicit-field rule applies to serialized rows only. Typed `NormalizedControlRecord` and `IntegrityAssessment` constructors also keep their existing whitespace stripping, so the identifiers they hold are already exact.
+
+Duplicate or unsorted `reason_codes` in otherwise valid serialized or constructor input are normalized, not rejected.
+
+The fixture schema is a parallel contract artifact. The file loader enforces these rules through the typed models and does not need to run the schema.
+
 ### Required check set
 
 Every returned assessment is defined over exactly these check types:
@@ -303,11 +324,13 @@ Validation rules:
 Validation rules:
 
 - `check_type` must be unique within one `IntegrityAssessment`
-- `reason_codes` may be empty only when `check_state = PASS`
+- `reason_codes` must be empty when `check_state = PASS`
+- `reason_codes` must contain at least one code when `check_state` is `WARN`, `FAIL` or `UNKNOWN`, even when evidence is present
+- each reason code must be permitted for the `check_type` and `check_state` under business rule 11
 - `reason_codes` must be deduplicated and lexicographically ordered ascending
 - `evidence_refs` must be empty when `check_state = PASS`
-- `evidence_refs` must contain at least one reference when `check_state` is `WARN` or `FAIL`
-- `evidence_refs` may be empty when `check_state = UNKNOWN` only if `reason_codes` includes `CHECK_RESULT_MISSING`
+- `evidence_refs` must contain at least one reference when `check_state` is `WARN` or `FAIL`, unless `reason_codes` includes `EVIDENCE_REF_MISSING`
+- `evidence_refs` may be empty when `check_state = UNKNOWN` only if `reason_codes` includes `CHECK_RESULT_MISSING` or `EVIDENCE_REF_MISSING`
 
 ### `EvidenceRef`
 
@@ -315,7 +338,7 @@ Validation rules:
 
 - `evidence_type` and `evidence_id` must be non-empty
 - `snapshot_id` must be present when the evidence is snapshot-scoped
-- `source_as_of_date` must be on or before the `as_of_date` of the containing `IntegrityAssessment`
+- `source_as_of_date`, when present, must be on or before the `as_of_date` of the containing `IntegrityAssessment`
 
 ## Interfaces / APIs
 
@@ -346,6 +369,47 @@ Interface rules:
 - no current-value risk recomputation inside this service
 - no hidden fallback from missing control context to `TRUSTED`
 
+### `validate_assessment`
+
+Purpose:
+Check that an existing `IntegrityAssessment` does not contradict its own checks or, when an index is supplied, its pinned source records.
+
+Signature, exported from the public `controls_integrity` package:
+
+`validate_assessment(assessment: IntegrityAssessment, *, controls_fixture_index: ControlsIntegrityFixtureIndex | None = None) -> None`
+
+Returns `None` when consistent. Every contradiction or mismatch raises `ValueError`, never a `ServiceError`.
+
+The caller must supply a contract-valid `IntegrityAssessment`. Load saved data through the typed model first. This function does not repeat the model's field validation.
+
+Always require:
+
+- the five required checks in canonical order
+- no evidence reference with a `source_as_of_date` after the assessment `as_of_date`
+- `trust_state`, `false_signal_risk`, `blocking_reason_codes` and `cautionary_reason_codes` exactly as business rules 4, 5, 9 and 10 derive them from the checks
+- `generated_at` equal to the service's deterministic v1 value, 18:00 UTC on `as_of_date`
+
+Without an index, check `assessment_status` as far as the saved checks establish it:
+
+- any `UNKNOWN` check or any `EVIDENCE_REF_MISSING` code requires `DEGRADED`
+- otherwise, if any check carries `CONTROL_ROW_DEGRADED`, accept `OK` or `DEGRADED`, because a saved check does not record the source `is_row_degraded` flag
+- otherwise require `OK`
+
+With an index, also require:
+
+- the exact pinned `snapshot_id`, resolving to a snapshot for the same `as_of_date`
+- `service_version` and `data_version` equal to those of the indexed pack
+- at least one control record for the exact `node_ref`, `measure_type`, date and snapshot
+- check results equal to those the service derives from the pinned records, including missing-check, degraded-row and evidence-date handling
+- `assessment_status` equal to the value derived from those checks and the source `is_row_degraded` flags
+
+Interface rules:
+
+- never resolve a default pack when the index is omitted
+- never mutate the assessment, call `get_integrity_assessment` or emit a service operation event
+- use the same derivation rules as `get_integrity_assessment`; do not maintain a second rule set
+- the `get_integrity_assessment` signature, response shape and `ServiceError` vocabulary are unchanged
+
 ## Business rules
 
 1. The service assesses trust for a target already identified by canonical scope and measure.
@@ -366,7 +430,11 @@ Interface rules:
 8. Missing required check results must use `CHECK_RESULT_MISSING`. Degraded normalized rows must include `CONTROL_ROW_DEGRADED`. Missing required evidence references must include `EVIDENCE_REF_MISSING` on the affected check result.
 9. `blocking_reason_codes` must be the deduplicated lexicographically ordered union of reason codes from all `FAIL` check results.
 10. `cautionary_reason_codes` must be the deduplicated lexicographically ordered union of reason codes from all `WARN` and `UNKNOWN` check results.
-11. Check-specific warning and failure outcomes must use only the governed check-specific codes from the v1 vocabulary above.
+11. Check-specific warning and failure outcomes must use only the governed check-specific codes from the v1 vocabulary above. Every code in a list must be permitted, so one valid code does not excuse another:
+    - `<CHECK_TYPE>_WARN` and `<CHECK_TYPE>_FAIL` are permitted only on a check of that type in that state. For example, a `RECONCILIATION` failure must not carry `FRESHNESS_FAIL` or `RECONCILIATION_WARN`.
+    - `UNKNOWN` must not carry any check-specific warning or failure code.
+    - `CHECK_RESULT_MISSING` is permitted only on `UNKNOWN`.
+    - `CONTROL_ROW_DEGRADED` and `EVIDENCE_REF_MISSING` are permitted on any non-pass state and satisfy the requirement for at least one reason. Only `EVIDENCE_REF_MISSING` permits empty evidence on `WARN` or `FAIL`.
 12. This service does not determine market causality, remediation priority, or governance closure.
 
 ## Trust-state and assessment-status interaction
@@ -411,6 +479,14 @@ Result:
 - no `IntegrityAssessment` returned
 - examples include blank `snapshot_id`, snapshot/date mismatch, or invalid `node_ref` scope semantics
 
+### Case: invalid control input
+
+Result:
+
+- `ValueError` when the pack is validated, loaded or indexed, under "Control input validation"
+- no index, no `IntegrityAssessment` and no `ServiceError`
+- if the default pack is first loaded inside `get_integrity_assessment`, the `ValueError` propagates unchanged
+
 ### Case: current snapshot missing
 
 Result:
@@ -440,7 +516,7 @@ Result:
 
 - return `IntegrityAssessment`
 - any missing required check becomes `check_state = UNKNOWN`
-- `trust_state = UNRESOLVED`
+- `trust_state = UNRESOLVED`, unless another check is `FAIL`, in which case business rule 4 gives `BLOCKED`
 - `assessment_status = DEGRADED`
 - include reason code `CHECK_RESULT_MISSING` on each missing check
 
@@ -449,9 +525,20 @@ Result:
 Result:
 
 - return `IntegrityAssessment`
-- affected checks retain their normalized check state
+- affected checks retain their normalized check state, source reason codes and usable evidence
 - `assessment_status = DEGRADED`
-- include `CONTROL_ROW_DEGRADED`
+- include `CONTROL_ROW_DEGRADED`, adding it when the source row omits it
+- the source `is_row_degraded` flag determines degradation; a `CONTROL_ROW_DEGRADED` code without the flag does not by itself change `assessment_status`
+- a degraded `PASS` is invalid control input, not a returnable case
+
+### Case: evidence dated after the assessment
+
+Result:
+
+- return `IntegrityAssessment`
+- omit each reference whose `source_as_of_date` is after `as_of_date`
+- if a non-pass check had references and none remain, keep its state and add `EVIDENCE_REF_MISSING`
+- `assessment_status = DEGRADED` whenever `EVIDENCE_REF_MISSING` is present
 
 ### Case: warning-only control issues
 
@@ -483,7 +570,7 @@ When multiple conditions apply to a single request, the following precedence gov
 5. in-object `DEGRADED`
 6. in-object `OK`
 
-A typed service error always takes precedence over a returned `IntegrityAssessment` object. Within returned objects, `DEGRADED` takes precedence over `OK`.
+A typed service error always takes precedence over a returned `IntegrityAssessment` object. Within returned objects, `DEGRADED` takes precedence over `OK`. Invalid control input raises `ValueError` before any step that needs the control index, so it precedes outcomes 2 to 6 and the snapshot/date mismatch check.
 
 ## Evidence, logging, and replay
 
@@ -508,7 +595,7 @@ This PRD adds:
 
 ### Evidence requirements
 
-- each `WARN` and `FAIL` check result must carry typed `evidence_refs`
+- each `WARN` and `FAIL` check result must carry typed `evidence_refs` or explicitly record `EVIDENCE_REF_MISSING`, which degrades the assessment without changing the check's trust impact
 - `status_reasons`-style prose substitution is forbidden for evidence
 - replay artifacts must pin the resolved request context and the normalized control records used for the decision
 
@@ -534,6 +621,8 @@ Minimum structured logging should include:
 - replay-stable output requires required-check ordering for `check_results` and lexicographic ascending ordering for `reason_codes`, `blocking_reason_codes`, and `cautionary_reason_codes`
 - replay output must not depend on wall-clock execution time
 - any change to trust-state mapping, required check set, or evidence-field semantics requires a `service_version` bump and replay-fixture refresh
+- rejecting invalid control input does not trigger that bump while every input that remains valid yields an identical assessment. The control input validation and `validate_assessment` rules in this PRD meet that condition, so v1 keeps its current `service_version` and fixture data
+- externally saved packs and saved assessments that hold input these rules reject will raise `ValueError` under the same `service_version`. They must be corrected at source, not repaired or coerced on load
 
 ## Security and control constraints
 
@@ -558,6 +647,8 @@ Minimum structured logging should include:
 - all five required checks are present exactly once in every returned object
 - mirror fields remain consistent with `node_ref`
 - evidence references remain typed objects, not prose strings
+- every "Control input validation" rule is enforced at each boundary listed for it and raises `ValueError`
+- `validate_assessment` accepts every assessment the service returns, with or without its source index, and rejects each contradiction listed for it with `ValueError`
 
 ### Architecture
 
@@ -584,17 +675,26 @@ Minimum structured logging should include:
 - missing snapshot
 - missing node
 - missing all control context
+- each serialized explicit field omitted, null or coerced, through both the pack model and the file loader
+- degraded `PASS`, `PASS` with reasons or evidence, and reasonless `WARN`, `FAIL` and `UNKNOWN` with evidence present
+- reason codes with the wrong check type or state, including in mixed lists, in the schema and both typed models
+- leading or trailing whitespace in `service_version`, `data_version`, a snapshot `snapshot_id` or a row `snapshot_id`, in the schema, pack model and file loader
+- blank pack and snapshot identifiers, and malformed typed copies at index construction
+- saved assessments with contradictory trust, risk, reasons, status, `generated_at` or evidence dates, and index mismatches in snapshot, versions, evidence or row degradation
 
 ### Edge
 
 - one required check missing, producing `UNRESOLVED` and `DEGRADED`
 - degraded normalized control row with a warning result, producing `CAUTION` and `DEGRADED`
 - warning check with missing evidence reference, producing `CAUTION` and `DEGRADED`
+- degraded failure retaining its source evidence and both reason codes through the pinned handoff
+- `validate_assessment` in both modes without a default-pack lookup or service event
 - same logical node in different legal entities returns distinct assessments when control records differ
 
 ### Replay
 
 - same pinned snapshot reproduces the same trust outcome
+- existing fixture assessments are unchanged by control input validation
 - replay detects service-version change when trust precedence rules change
 
 ## Dependencies and sequencing

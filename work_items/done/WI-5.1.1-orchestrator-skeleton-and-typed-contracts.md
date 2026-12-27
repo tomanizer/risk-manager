@@ -10,7 +10,7 @@
 
 ## Linked PRD
 
-docs/prds/phase-2/PRD-5.1-daily-risk-investigation-orchestrator-v1.md
+docs/prds/phase-2/archive/PRD-5.1-daily-risk-investigation-orchestrator-v1-archived.md
 
 Planned orchestrator package path for this WI is src/orchestrators/daily_risk_investigation/ (plain text only until created on main). Upstream service semantics: [PRD-1.1-v2](docs/prds/phase-1/PRD-1.1-risk-summary-service-v2.md), [PRD-2.1](docs/prds/phase-2/PRD-2.1-controls-production-integrity-assessment-service.md). Upstream walker: [PRD-4.1](docs/prds/phase-2/PRD-4.1-data-controller-walker-v1.md).
 
@@ -62,7 +62,7 @@ First coding slice for the Daily Risk Investigation Orchestrator: create the orc
 
 Merged prerequisites:
 
-- PRD-5.1 (docs/prds/phase-2/PRD-5.1-daily-risk-investigation-orchestrator-v1.md) — merged on `main`
+- PRD-5.1 (docs/prds/phase-2/archive/PRD-5.1-daily-risk-investigation-orchestrator-v1-archived.md) — merged on `main`
 - WI-4.1.2-data-controller-walker-delegate-slice (PRD-4.1 implementation)
 - WI-2.1.3-integrity-assessment-service (PRD-2.1 implementation)
 - WI-1.1.4-risk-summary-core-service (PRD-1.1-v2 implementation)
