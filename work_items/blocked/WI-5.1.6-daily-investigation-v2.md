@@ -4,6 +4,8 @@
 
 **BLOCKED** - One gate remains: the repository owner's decision on the proposed three-part split. The item is too large for one PR. The specification, WI-5.1.5 and every contract in the PRD-5.1-v2 "Dependencies and sequencing" table have been on `main` since 2026-12-27. Nothing in this item is built on `main`.
 
+**Decision, 2026-12-27:** the repository owner approved the three-part split. PM assigned WI-5.1.6 to slice A, WI-5.1.7 to slice B and WI-5.1.8 to slice C. This replaces every statement in this file that the split is undecided or unapproved. The item stays blocked until the Issue Planner has written the three items.
+
 ## Blocker
 
 | Blocker | Owner | What clears it |

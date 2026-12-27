@@ -5,7 +5,7 @@
 - **PRD ID:** PRD-5.1-v2
 - **Title:** Daily Risk Investigation Orchestrator v2, multi-walker investigation of a daily VaR move
 - **Phase:** Phase 2
-- **Status:** Ready for implementation. WI-5.1.5 is on `main` (PR #222). The contracts that WI-5.1.6 needs are also on `main`, but WI-5.1.6 is not built and waits for the repository owner's decision on its proposed split.
+- **Status:** Ready for implementation. WI-5.1.5 is on `main` (PR #222). The contracts that WI-5.1.6 needs are also on `main`, but WI-5.1.6 is not built. The repository owner approved its three-part split on 2026-12-27, and the split work items are being written.
 - **Layer:** Orchestrator
 - **Primary owner:** Technical Owner, Daily Risk Investigation
 - **Process owner:** Market Risk Process Owner
@@ -524,4 +524,4 @@ Beyond the synthetic cases, cover these with test-local packs:
 
 ## Open questions
 
-None for WI-5.1.5. WI-5.1.6 has no open workflow decision, and the dependency table is satisfied. It cannot start until the repository owner decides on the proposed split recorded in the work item.
+None for WI-5.1.5. WI-5.1.6 has no open workflow decision, and the dependency table is satisfied. The repository owner approved the three-part split on 2026-12-27. Coding starts once the split work items are ready.

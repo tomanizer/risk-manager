@@ -2,11 +2,11 @@
 
 ## Status
 
-**IN_PROGRESS** - Implementation under review.
+**DONE** - Merged to `main` on 2026-12-27 as df99832: [PR #228](https://github.com/tomanizer/risk-manager/pull/228). CI passed before the merge. The PR records that an independent agent review passed. The Codex review of the final commit, a merge of `main`, had no findings and completed about 40 seconds after the merge. Agent and Codex reviews are model output, not human approval.
 
 ## Blocker
 
-- None.
+- None. Work complete.
 
 ## Linked PRD
 
