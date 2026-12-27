@@ -41,7 +41,7 @@ Remove the Gemini code-review step from the repository's review procedure. The d
 - Historical records: completed work items and past audit reports
 - The drift scanner and its workflow
 - Editing or deleting `GEMINI.md` or `.gemini/styleguide.md`. Both stay unchanged. They are out of date, because they still describe Gemini as a reviewer, and they await an owner decision.
-- Runtime-managed mode. In `agent_runtime/orchestrator/transitions.py` (lines 366-381), a draft PR with unresolved review threads goes to `RUN_REVIEW`, and every other draft goes to `WAIT_FOR_REVIEWS` for external feedback, whatever its CI state. A completed review PASS does not change that. The runtime therefore does not follow the new draft gate and needs its own work item.
+- Runtime-managed mode. In `agent_runtime/orchestrator/transitions.py` (lines 366-381), a draft PR with no bot feedback goes to `WAIT_FOR_REVIEWS`, whatever its CI state, so no independent review starts. A draft goes to `RUN_REVIEW` only when it has new review comments or unresolved review threads. A completed review PASS on an unchanged PR goes to `HUMAN_UPDATE_REPO`; no transition marks the PR ready. The runtime therefore does not follow the new draft gate and needs its own work item.
 
 ## Dependencies
 
