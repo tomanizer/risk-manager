@@ -2,7 +2,7 @@
 
 ## Status
 
-**READY** - Corrects a defect against the merged PRD-1.1-v2 contract. It is a prerequisite of WI-5.1.7 and not of WI-5.1.6.
+**IN PROGRESS** - Corrects a defect against the merged PRD-1.1-v2 contract. It is a prerequisite of WI-5.1.7 and not of WI-5.1.6.
 
 ## Blocker
 

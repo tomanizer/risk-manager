@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import date, timedelta
 from math import inf, isfinite, nan, nextafter
@@ -367,6 +368,41 @@ def test_index_uses_the_revalidated_pack():
     assert indexed.value == 125
     assert type(indexed.value) is float
     assert type(anchor.rows[0].value) is float
+
+
+@pytest.mark.parametrize("container", [set, frozenset])
+@pytest.mark.parametrize("field", ["snapshots", "rows"])
+def test_index_rejects_unordered_containers(field, container):
+    pack = RiskSummaryFixturePack.model_validate(_pack())
+    if field == "snapshots":
+        unsafe = pack.model_copy(update={"snapshots": container(pack.snapshots)})
+    else:
+        last = pack.snapshots[-1]
+        altered = last.model_copy(update={"rows": container(last.rows)})
+        unsafe = pack.model_copy(update={"snapshots": (*pack.snapshots[:-1], altered)})
+    with pytest.raises(ValueError, match="invalid container") as caught:
+        unsafe.build_index()
+    assert type(caught.value.__cause__) is TypeError
+
+
+def test_index_converts_only_the_dump_error():
+    pack = RiskSummaryFixturePack.model_validate(_pack())
+    with patch.object(RiskSummaryFixturePack, "model_validate", side_effect=TypeError("not from the dump")):
+        with pytest.raises(TypeError, match="not from the dump"):
+            pack.build_index()
+
+
+def _pack_digest(pack: RiskSummaryFixturePack) -> str:
+    canonical = json.dumps(pack.model_dump(mode="json"), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def test_index_accepts_a_valid_pack_unchanged():
+    pack = RiskSummaryFixturePack.model_validate(_pack())
+    before = _pack_digest(pack)
+    index = pack.build_index()
+    assert index.pack == pack
+    assert _pack_digest(index.pack) == _pack_digest(pack) == before
 
 
 @pytest.mark.parametrize("model", [RiskSummary, RiskDelta, RiskChangeProfile])
