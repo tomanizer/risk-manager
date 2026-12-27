@@ -2,8 +2,8 @@
 name: babysit
 description: >-
   Keep a GitHub PR merge-ready: triage review comments, resolve inline threads,
-  wait for draft-stage Gemini feedback, promote the PR when ready, verify the
-  Copilot review pass, fix merge conflicts when intent is clear, and repair
+  promote a draft once CI and the independent review pass, wait a bounded time
+  for external review bots, fix merge conflicts when intent is clear, and repair
   merge-blocking CI with small scoped commits until checks are green.
   Tool-agnostic — use in Cursor, Claude Code, Codex, Copilot, or any agent
   that can run git and gh.
@@ -23,7 +23,7 @@ Before doing anything else, print:
 
 - User says **babysit**, **babysit PR**, **`/babysit`**, or **`/babysit 154`** (PR number).
 - Review agent or operator wants the branch **green**, **threads resolved**, and **no trivial blockers** before merge.
-- Team workflow uses a **draft PR -> Gemini review -> ready for review -> Copilot review** relay and wants that sequence handled with minimal manual prompting.
+- Team workflow uses a **draft PR -> CI green and review agent PASS -> ready for review -> external bot review** relay and wants that sequence handled with minimal manual prompting.
 
 > **HARD CONSTRAINT — small, scoped fixes only:** Only small, scoped fixes for CI, merge hygiene, or obvious comment-driven nits. No feature work or contract changes unless the user explicitly widens scope.
 >
@@ -95,58 +95,76 @@ Use a GraphQL thread query when you need thread ids and resolution state:
 gh api graphql -f query='query($owner:String!, $repo:String!, $pr:Int!) { repository(owner: $owner, name: $repo) { pullRequest(number: $pr) { reviewThreads(first: 100) { nodes { id isResolved comments(first: 20) { nodes { author { login } body url createdAt } } } } } } }' -F owner={owner} -F repo={repo} -F pr={pr_number}
 ```
 
-Use the exact bot identities and structures already observed in this repository:
+Use the bot identities and shapes already observed in this repository. REST logins carry a `[bot]` suffix; GraphQL logins do not.
 
-- **Gemini review login via REST:** `reviews[].user.login == "gemini-code-assist[bot]"` with a body starting `## Code Review`
-- **Gemini inline thread login via GraphQL:** `reviewThreads.nodes[].comments.nodes[].author.login == "gemini-code-assist"` with severity badges and often a ```suggestion``` block
-- **Gemini fallback issue-comment shape:** `issues/{pr_number}/comments[].user.login == "gemini-code-assist[bot]"` with a note that Gemini could not generate a review for the file types involved
-- **Copilot review login via REST:** `reviews[].user.login == "copilot-pull-request-reviewer[bot]"` with a body starting `## Pull request overview`
-- **Copilot inline thread login via GraphQL:** `reviewThreads.nodes[].comments.nodes[].author.login == "copilot-pull-request-reviewer"` with focused file-level comments and occasional ```suggestion``` blocks
-- **Copilot requested-reviewer shape via REST:** `requested_reviewers.users[].login` commonly includes `Copilot`
+#### Copilot
 
-Treat these observed shapes as the default arrival signals:
+- **Review via REST:** `reviews[].user.login == "copilot-pull-request-reviewer[bot]"` with a body starting `## Pull request overview`
+- **Inline thread via GraphQL:** `reviewThreads.nodes[].comments.nodes[].author.login == "copilot-pull-request-reviewer"` with focused file-level comments and occasional ```suggestion``` blocks
+- **Inline comment via REST:** `pulls/{pr_number}/comments[].user.login == "Copilot"`
+- **Pending request:** `requested_reviewers.users[].login` includes `Copilot`; this means triggered, not completed
 
-- **Gemini arrived** when reviews or issue comments use `user.login == "gemini-code-assist[bot]"`, or review threads use `author.login == "gemini-code-assist"`.
-- **Copilot arrived** when reviews use `user.login == "copilot-pull-request-reviewer[bot]"`, review threads use `author.login == "copilot-pull-request-reviewer"`, or `requested_reviewers.users[].login` includes `Copilot`.
+#### Codex
 
-If the PR already has Gemini or Copilot activity when babysit starts, treat that as the relevant review having already arrived; do not wait for a second copy before triaging.
+- **Summary via REST:** one issue comment with `issues/{pr_number}/comments[].user.login == "chatgpt-codex-connector[bot]"`, titled `Codex Review Summary`. Codex edits this comment in place, so re-read its body on every poll instead of waiting for a new comment.
+- **State marker:** the body contains `<!-- codex-review-state:v1 {...} -->`. Read `code_review.status` (`running`, then `completed`), `code_review.commit_sha`, `code_review.has_any_findings`, and `code_review.has_unresolved_findings`. The finding fields are `null` while the review runs.
+- **No findings:** `status` is `completed` and `has_any_findings` is `false`. Codex also changes its reaction on the PR from `eyes` to `+1`. It posts no review and no inline comment.
+- **Findings:** `has_any_findings` is `true`. Codex says it comments when it has suggestions, but no Codex finding has been observed in this repository yet, so the exact shape is unconfirmed. Look for its login (with and without `[bot]`) in reviews, inline comments, and issue comments, and triage everything found. If the marker reports findings that you cannot locate, report that to the human.
+- **Trigger:** opening a PR for review, marking a draft ready, or an explicit review-request comment. Codex does not list a new push as a trigger.
 
-### 5. Draft-stage Gemini gate
+Copilot has **completed** when its review exists. Codex has **completed** when its state is `completed` for the current head commit. A requested reviewer or a `running` state is only **pending**. A bot comment that says its review was skipped is not a review.
 
-If `isDraft` is `true`, babysit should **not** move the PR to ready-for-review immediately.
+Bots change over time. Treat a review from any other bot the same way: triage it, but do not wait for it.
 
-1. Poll the review inventory helpers on a bounded loop until Gemini review activity appears, or the wait deadline expires.
-2. Once Gemini has arrived, triage it before changing PR state:
-   - **valid** -> apply the minimal sensible fix, run targeted verification (see step 8), commit, push
-   - **partial** -> fix the valid subset, reply with what remains or why scope stops here
-   - **not applicable / already fixed** -> reply briefly, then resolve the thread if it is inline
-3. Re-query threads after each push. Keep going until there are no actionable Gemini threads left or you hit a human-judgment blocker.
-4. If Gemini never arrives before the deadline, stop and report that the draft PR is still waiting on Gemini review. Do **not** automatically move it to ready in that case.
+If a bot already reviewed the current head when babysit starts, triage that review; do not wait for a second copy.
 
-### 6. Promote to ready and verify Copilot trigger
+### 5. Review verdict and draft gate
 
-After Gemini has been triaged on a draft PR:
+#### Review verdict (every PR state)
+
+A PR needs a valid PASS from the independent review agent before you call it merge-ready. This applies to a draft, to a PR that you promoted, and to a PR that was never a draft.
+
+- **Source:** the verdict must come from a separate review session, not from the agent that wrote the change or from babysit itself. Accept it from the PR (review or comment) or from the operator.
+- **Commits after the PASS:** the PASS stays valid only if every later commit is the work-item lifecycle move or a small merge-readiness fix. Small merge-readiness fixes are the ones that `prompts/agents/review_agent_instruction.md` step 0 allows: branch sync, trivial conflict resolution, and mechanical doc/config/markdown/drift hygiene.
+- **Any other commit ends the PASS.** This includes every source or test fix, even a small one made for CI or a bot comment. Ask for a new review verdict on the new head.
+
+#### Draft gate
+
+If `isDraft` is `true`, do **not** mark the PR ready until both conditions hold for the current head commit:
+
+1. **CI passes.** Required checks are green in `gh pr checks` (see step 8 for failures).
+2. **A valid PASS covers the head**, as defined above.
+
+If either condition is missing, do not promote the PR, and report which condition is missing. Only promotion stops: CI repair (step 8) and comment and thread triage (step 7) still run on a draft. When babysit runs inside the review agent's own pass, this is expected: finish the review first, then run babysit again after PASS.
+
+Triage any bot or human comments already on the draft (step 7) before promoting it.
+
+### 6. Promote to ready and wait for external bots
+
+When the draft gate holds:
 
 ```bash
 gh pr ready {pr_number}
 ```
 
-If `isDraft` is already `false`, skip the `gh pr ready` command and go straight to Copilot-trigger verification.
+If `isDraft` is already `false`, skip the command and continue here.
 
-Then verify that Copilot review has actually been triggered.
+Then wait for the external review bots, Copilot and Codex, with one shared deadline of **15 minutes**:
 
-1. Poll `requested_reviewers`, reviews, issue comments, and review comments on a bounded loop.
-2. A pending requested reviewer where `requested_reviewers.users[].login` includes `Copilot` counts as **triggered but not yet completed**.
-3. A Copilot-authored review/comment from the observed Copilot identities above counts as **arrived**.
-4. If no Copilot signal appears before the deadline, report that automatic Copilot review was **not observed** after the PR became ready. Treat that as a workflow blocker or manual follow-up item rather than guessing.
+1. Poll the step 4 endpoints (for example, every 30 seconds).
+2. Stop early when both bots have completed. Otherwise stop at the deadline.
+3. Triage every bot comment that arrives (step 7), including from a bot that you did not expect.
+4. At the deadline, report each bot as completed, pending, or not observed. A missing bot review does not block babysit: if **no** bot responded, say so plainly and leave the merge decision to the human.
 
-Important nuance: GitHub documents that Copilot automatic review normally fires when a PR is created open or the **first** time a draft PR is switched to open. GitHub also documents that Copilot does **not** automatically re-review later pushes unless the repo has the relevant setting enabled. If Copilot already reviewed the draft PR earlier, triage that existing Copilot feedback and do not assume a second automatic review will appear after `gh pr ready`.
+Never describe a missing or pending bot review as a pass.
+
+Bots may not review later pushes automatically: GitHub documents that Copilot normally reviews only when a PR is opened or **first** marked ready, unless the repo enables re-review, and Codex lists the triggers in step 4. After a fix push, do not start a new wait unless a bot shows a pending review; report which commit each bot reviewed. If the push ended the PASS (step 5), ask for a new review verdict.
 
 ### 7. Comments and review threads
 
-Run this step after Gemini arrives, again after making the PR ready, again after Copilot arrives, and again after each push that may satisfy feedback.
+Run this step before making the PR ready, again after each bot review arrives, and again after each push that may satisfy feedback. Every bot comment must be triaged as valid, partial, or not applicable.
 
-**Inline review threads** (Copilot, Gemini, humans on files):
+**Inline review threads** (external review bots and humans on files):
 
 1. List threads and resolution state with the GraphQL query from step 4.
 2. For each **unresolved** thread: **valid** -> fix or track in required work; **not applicable / already fixed** -> reply briefly, then **resolve**:
@@ -179,8 +197,9 @@ Repeat until required checks are green, the bot-review loop is stable, or you hi
 Return a short report:
 
 - PR URL, mergeable / merge-state, **CI** outcome
-- **Gemini**: whether draft review arrived, what was accepted / declined, and whether the PR was promoted to ready
-- **Copilot**: whether trigger was observed, whether review arrived, and any comments still awaiting human judgment
+- **Review verdict**: the verdict and the commit it covers. If no valid PASS covers the current head, say so explicitly and do not call the PR merge-ready, whether or not it is a draft
+- **Draft gate**: whether the PR was promoted to ready, or which condition is missing
+- **External bots**: for each bot, completed / pending / not observed and the commit reviewed; what was accepted / declined; any comments still awaiting human judgment
 - **Threads**: how many resolved this session, any left open and why
 - **Commits pushed** (if any) and **remaining blockers** (reviews, branch protection, unclear conflicts)
 

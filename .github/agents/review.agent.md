@@ -14,7 +14,7 @@ Read first:
 4. the linked PRD
 5. the linked ADRs
 6. changed files and tests
-7. Gemini and Copilot review comments if present
+7. external review bot comments (for example Copilot or Codex) if present
 
 The instruction file contains the full review priorities and operating rules.
 

@@ -61,5 +61,5 @@ The instruction file for each role contains its own detailed reading list. Follo
 ## For review sessions
 
 - review against the linked work item, PRD, ADRs, changed files, and tests
-- triage Gemini and Copilot comments explicitly as valid, partial, or not applicable
+- triage external review bot comments (for example Copilot or Codex) explicitly as valid, partial, or not applicable
 - prioritize correctness and contract fidelity over style
