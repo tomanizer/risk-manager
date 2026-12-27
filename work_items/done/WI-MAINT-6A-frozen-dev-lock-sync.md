@@ -2,11 +2,11 @@
 
 ## Status
 
-**READY** — config-only slice. On `main` at `9c7be34`, `uv.lock` does not cover the full `dev` extra declared in `pyproject.toml`.
+**DONE** - Merged to `main` on 2026-12-27: [PR #210](https://github.com/tomanizer/risk-manager/pull/210). `uv.lock` now covers the full `dev` extra declared in `pyproject.toml`. The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
 
 ## Blocker
 
-- None.
+- None. Work complete.
 
 ## Linked PRD
 
@@ -22,7 +22,7 @@ None.
 
 ## Purpose
 
-Make `uv sync --frozen --extra dev` install every declared `dev` dependency. Today it omits `pre-commit`, `PyYAML` and `types-PyYAML`, and pytest collection then fails with 7 errors.
+Make `uv sync --frozen --extra dev` install every declared `dev` dependency. Before this change it omitted `pre-commit`, `PyYAML` and `types-PyYAML`, and pytest collection then failed with 7 errors.
 
 CI is unaffected: its workflows install with pip and do not read `uv.lock`. This slice fixes local frozen installs only.
 

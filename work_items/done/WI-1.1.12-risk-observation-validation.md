@@ -2,6 +2,16 @@
 
 ## Status
 
+**DONE** - Merged to `main` on 2026-12-27: the specification in [PR #212](https://github.com/tomanizer/risk-manager/pull/212) and the implementation in [PR #213](https://github.com/tomanizer/risk-manager/pull/213). The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
+
+## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time. The merges on 2026-12-27 cleared every condition below.
+
 **IN PROGRESS, conditional on the PRD change.** The contract for this item is the `Numeric fixture rows` section of PRD-1.1-v2, added by spec commit `917dccc`. When this item was written, that commit still needed independent review and a human merge.
 
 - Do not merge the implementation before the spec change is on `main`, or ahead of it in the same reviewed stack.
@@ -59,9 +69,9 @@ Complete, in `work_items/done/`:
 - WI-1.1.2-risk-summary-fixtures
 - WI-1.1.7-risk-change-profile-and-replay
 
-Outstanding:
+Merged first:
 
-- The PRD-1.1-v2 change in `917dccc`, merged first or carried ahead of the code in the same stack.
+- The PRD-1.1-v2 change in `917dccc` ([PR #212](https://github.com/tomanizer/risk-manager/pull/212))
 
 ## Target area
 
@@ -180,9 +190,9 @@ Coding Agent, then an independent Review Agent. A human decides the merge.
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Conditional. PRD-1.1-v2 is linked and defines every rule; its `917dccc` change must be reviewed and merged, or lead the same stack.
+1. **Linked contract** - Met. PRD-1.1-v2 is linked and defines every rule; its `917dccc` change merged in PR #212.
 2. **Scope clarity** - Met. One outcome, with WI-1.1.13 work excluded by name.
-3. **Dependency clarity** - Conditional. Both work-item dependencies are done; the PRD change is outstanding as in 1.
+3. **Dependency clarity** - Met. Both work-item dependencies are done and the PRD change is merged.
 4. **Target location clarity** - Met. Six named files in `src/modules/`, `fixtures/` and `tests/`.
 5. **Acceptance clarity** - Met. Thirteen pass-or-fail criteria and an explicit review focus.
 6. **Test clarity** - Met. Unit tests mapped to criteria, degraded and edge cases listed, existing replay tests as the regression check.

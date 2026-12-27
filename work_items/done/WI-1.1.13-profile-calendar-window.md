@@ -2,6 +2,16 @@
 
 ## Status
 
+**DONE** - Merged to `main` on 2026-12-27: the specification in [PR #214](https://github.com/tomanizer/risk-manager/pull/214) and the implementation in [PR #215](https://github.com/tomanizer/risk-manager/pull/215). WI-1.1.12 merged first, in PR #213. The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
+
+## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time. The merges on 2026-12-27 cleared every condition below.
+
 **IN PROGRESS** on a stack. On 2026-12-25 the repository owner explicitly approved building this item on its reviewed, unmerged specs. The branch also carries the reviewed, unmerged WI-1.1.12 code at `fceee14`. Merge order is unchanged: WI-1.1.12 and spec `1a60379` first, then this code.
 
 ### Blockers before this item was started
@@ -74,7 +84,10 @@ Complete, in `work_items/done/`:
 - WI-1.1.7-risk-change-profile-and-replay
 - WI-1.1.11-risk-service-structured-logging
 
-Outstanding: see `Blockers`.
+Merged first:
+
+- WI-1.1.12-risk-observation-validation (PR #212 and PR #213)
+- The PRD-1.1-v2 change in `1a60379` (PR #214)
 
 ## Target area
 
@@ -275,9 +288,9 @@ Coding Agent, then an independent Review Agent. A human decides the merge.
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Met once the first blocker clears. PRD-1.1-v2 defines every rule used here.
+1. **Linked contract** - Met. The `1a60379` change merged in PR #214, and PRD-1.1-v2 defines every rule used here.
 2. **Scope clarity** - Met. One outcome: five public names and their tests, with exclusions listed.
-3. **Dependency clarity** - Met once both blockers clear. All other dependencies are done.
+3. **Dependency clarity** - Met. WI-1.1.12 and every other dependency are done.
 4. **Target location clarity** - Met. Five named files in `src/modules/` and `tests/`.
 5. **Acceptance clarity** - Met. Twenty-seven pass-or-fail criteria and an explicit review focus.
 6. **Test clarity** - Met. Unit tests mapped to criteria, with degraded and edge cases; existing replay tests as the regression check.

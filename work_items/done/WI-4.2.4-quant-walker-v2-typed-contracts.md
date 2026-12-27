@@ -2,7 +2,7 @@
 
 ## Status
 
-**DONE** - Merged to `main` via [PR #193](https://github.com/tomanizer/risk-manager/pull/193) (2134d2a). The Quant Walker v2 typed contracts and `QUANT_WALKER_VERSION` are on `main`; `summarize_change` still returns the v1 union until WI-4.2.5.
+**DONE** - Merged to `main` via [PR #193](https://github.com/tomanizer/risk-manager/pull/193) (2134d2a). The Quant Walker v2 typed contracts and `QUANT_WALKER_VERSION` are on `main`; `summarize_change` returned the v1 union until WI-4.2.5 merged (PR #225).
 
 ## Blocker
 

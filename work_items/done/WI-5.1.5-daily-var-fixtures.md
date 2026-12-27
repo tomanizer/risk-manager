@@ -2,9 +2,17 @@
 
 ## Status
 
-**IN PROGRESS** - PRD-5.1-v2 (spec commit 7ec2a47) passed independent contract review and awaits a human merge to `main`. Coding started on a local stack before any human approval. On 2026-12-25 the repository owner explicitly approved building this item on its reviewed, unmerged specs. The spec must still merge before this code, or ahead of it in the same stack.
+**DONE** - Merged to `main` on 2026-12-27: PRD-5.1-v2 in [PR #221](https://github.com/tomanizer/risk-manager/pull/221) and the implementation in [PR #222](https://github.com/tomanizer/risk-manager/pull/222). The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
 
 ## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time. The merges on 2026-12-27 cleared every condition below.
+
+**IN PROGRESS** - PRD-5.1-v2 (spec commit 7ec2a47) passed independent contract review and awaits a human merge to `main`. Coding started on a local stack before any human approval. On 2026-12-25 the repository owner explicitly approved building this item on its reviewed, unmerged specs. The spec must still merge before this code, or ahead of it in the same stack.
 
 - None in the slice itself.
 - Dispatch gate: the human merge or stack decision for PRD-5.1-v2 and its registry sync. **Owner:** Human. If any fixture value, name or digest changes before then, return this item to the Issue Planner before coding.
@@ -214,7 +222,7 @@ Coding Agent, after the dispatch gate clears. Then an independent Review Agent a
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - PRD-5.1-v2 is linked and marks this item ready. Conditional: it passed independent review and must still be merged or approved for stacking by a human.
+1. **Linked contract** - Met. PRD-5.1-v2 is linked and merged in PR #221, before this code.
 2. **Scope clarity** - Purpose, scope and exclusions are explicit. One outcome: the synthetic packs with documentation and tests.
 3. **Dependency clarity** - Every dependency is done. WI-1.1.12 and WI-2.1.7 are confirmed not needed.
 4. **Target location** - Three exact files. No change under `src/`.

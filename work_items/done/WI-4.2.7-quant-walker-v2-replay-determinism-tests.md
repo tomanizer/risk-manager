@@ -2,6 +2,16 @@
 
 ## Status
 
+**DONE** - Merged to `main` on 2026-12-27: [PR #227](https://github.com/tomanizer/risk-manager/pull/227). WI-4.2.5 and WI-4.2.6 merged first, in PR #225 and PR #226. The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
+
+## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time. The merges on 2026-12-27 cleared every condition below.
+
 **IN PROGRESS** on a stack. On 2026-12-25 the repository owner approved building this item on reviewed but unmerged code as well as specs. The branch carries the unmerged WI-4.2.5 code (`4b91018`) and WI-4.2.6 code (`5ad975a`), each of which passed independent review. This is not merge approval of the result. Merge order is unchanged: the PRD changes, WI-4.2.5, WI-4.2.6, then this item.
 
 ## Linked PRD
@@ -95,9 +105,9 @@ Coding Agent
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Met by the owner's stack approval recorded in Status; the PRD-4.2-v2 changes, WI-4.2.5 and WI-4.2.6 still merge first.
+1. **Linked contract** - Met. The PRD-4.2-v2 changes, WI-4.2.5 and WI-4.2.6 merged first.
 2. **Scope clarity** - Replay tests only; no behavior or telemetry changes.
-3. **Dependency clarity** - WI-4.2.5 and WI-4.2.6 passed independent review but are unmerged.
+3. **Dependency clarity** - WI-4.2.5 and WI-4.2.6 are done (PR #225 and PR #226).
 4. **Target location** - Replay test file under `tests/unit/walkers/quant/` is explicit.
 5. **Acceptance clarity** - Repeated-invocation equality cases and required status coverage are concrete.
 6. **Test clarity** - Replay-style equality assertions and the source of each status are explicit.
@@ -107,5 +117,5 @@ Coding Agent
 
 ## Residual notes for PM / downstream
 
-- This slice closes the remaining replay evidence gap after the public v2 implementation and telemetry are both stable on `main`.
+- This slice closed the remaining replay evidence gap. The public v2 implementation and telemetry are on `main`.
 - Keep any future fixture-gap follow-up separate if an unreachable PRD branch is discovered during coding.

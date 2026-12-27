@@ -2,9 +2,17 @@
 
 ## Status
 
-**IN PROGRESS** on a stack. On 2026-12-25 the repository owner approved building this item on reviewed but unmerged code and specs. That is not approval to merge the result. The typed-contract prerequisite, WI-4.2.4, is done (PR #193).
+**DONE** - Merged to `main` on 2026-12-27: the handoff contract in [PR #216](https://github.com/tomanizer/risk-manager/pull/216), the percentage rule in [PR #217](https://github.com/tomanizer/risk-manager/pull/217) and the implementation in [PR #225](https://github.com/tomanizer/risk-manager/pull/225). The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
 
 ## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time. The merges on 2026-12-27 cleared every condition below.
+
+**IN PROGRESS** on a stack. On 2026-12-25 the repository owner approved building this item on reviewed but unmerged code and specs. That is not approval to merge the result. The typed-contract prerequisite, WI-4.2.4, is done (PR #193).
 
 - None for coding.
 - The handoff contract (5c40a8e) and the percentage rule (5e4a5d2) both passed independent review but are not on `main`. They merge before this code.
@@ -34,7 +42,7 @@ The PRD table also has four moves just short of a cutoff. They stay at the lower
 
 Governing sections: "Classification vocabularies and inference rules", including "Percentage cutoffs"; "Interpretation consistency at handoff"; and the patterns for percentage and handoff tests under "Test intent".
 
-Existing implementation on `main`: `src/walkers/quant/walker.py` currently delegates to the upstream service and returns `RiskChangeProfile | ServiceError`. Upstream service semantics: [`docs/prds/phase-1/PRD-1.1-risk-summary-service-v2.md`](docs/prds/phase-1/PRD-1.1-risk-summary-service-v2.md).
+Implementation on `main` before this item: `src/walkers/quant/walker.py` delegated to the upstream service and returned `RiskChangeProfile | ServiceError`. Upstream service semantics: [`docs/prds/phase-1/PRD-1.1-risk-summary-service-v2.md`](docs/prds/phase-1/PRD-1.1-risk-summary-service-v2.md).
 
 ## Linked ADRs
 
@@ -209,14 +217,14 @@ Coding Agent
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Met by the owner's stack approval recorded in Status; 5c40a8e and 5e4a5d2 still merge first.
+1. **Linked contract** - Met. 5c40a8e and 5e4a5d2 merged first, in PR #216 and PR #217.
 2. **Scope clarity** - Met. Interpretive logic, the handoff check and their tests; telemetry remains out of scope.
-3. **Dependency clarity** - Work-item dependencies are done. The reviewed specs are unmerged and merge first.
+3. **Dependency clarity** - Met. Work-item dependencies are done and the specs are merged.
 4. **Target location** - Met.
 5. **Acceptance clarity** - Met. The percentage rule has exact boundary values.
 6. **Test clarity** - Met. Rule, percentage and handoff tests are listed.
 7. **Evidence / replay** - Met. Upstream replay metadata remains nested on `risk_change_profile`; no parallel evidence surface is introduced.
-8. **Decision closure** - Met for methodology. The owner settled the percentage rule on 2026-12-25 and the PRD states one reading. The stack approval is recorded in Status.
+8. **Decision closure** - Met for methodology. The owner settled the percentage rule on 2026-12-25 and the PRD states one reading. The stack approval is in the record above.
 9. **Shared infra** - Met. Shared infra canon is linked; telemetry adoption is deferred to WI-4.2.6.
 
 ## Residual notes for PM / downstream
