@@ -501,7 +501,7 @@ The `src/walkers/` row in `docs/shared_infra/adoption_matrix.md` is already `ado
 
 ### Assessment consistency at handoff
 
-- `TimeSeriesAssessment.validate_for_handoff()` has the stated signature and returns `None` for every assessment returned by `assess_time_series`, directly and after a JSON round trip
+- `TimeSeriesAssessment.validate_for_handoff()` has the stated signature and returns `None` for every assessment returned by `assess_time_series` over a profile whose numbers are finite, directly and after a JSON round trip
 - each row of "What it checks" that can fail has a rejection test that raises `ValueError`
 - a non-finite score raises `ValueError` from `assess_time_series` and is never returned or serialized
 - the method leaves the object unchanged, makes no service or walker entry-point call and emits no event
