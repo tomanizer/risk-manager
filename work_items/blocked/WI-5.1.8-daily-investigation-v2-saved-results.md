@@ -44,6 +44,7 @@ In the contracts_v2.py module from WI-5.1.6:
 
 - check the recorded `delta_abs`, `delta_pct` and `history_points_used` in `profile` and both nested walker copies, before the risk model can fill in defaults
 - check a whole run against rules 1 to 7 in "Saved results", using the WI-5.1.6 rule functions, including those for `driver_status` and `partial`, `validate_assessment` without an index, `validate_saved_profile_history` and `validate_saved_profile_sources`
+- make `run_id` strict, as `supersedes_run_id` already is. The merged field accepts `bytes` and `bytearray` in Python input and converts them to text.
 - accept only orchestrator version `2.0.0`, in both the result and the manifest (candidate difference 2)
 - check that each target's evidence has the run's scope, measure, date and snapshot, and the pack and walker versions in the manifest. WI-5.1.6 leaves this open.
 - require identical evidence, outcome and action for repeated targets, apart from display names
@@ -112,6 +113,8 @@ Further criteria:
 - A missing delta key, a delta that is null when it should be populated, and a `history_points_used` that is a Boolean, string or float are each rejected in all three profile copies.
 - A result or manifest with any orchestrator version other than `2.0.0` is rejected, even with a recomputed run ID.
 - A saved run whose manifest names an older version of a walker that returned no result follows the rule added after the owner's decision.
+- `run_id` accepts only a string that is a complete run ID. Bytes are rejected, as for `supersedes_run_id`.
+- A run needs at least one candidate target and has at most 60 profile dates.
 - An invalid `supersedes_run_id` is rejected on reload, even with a recomputed run ID.
 - Repeated targets that differ only in display name are accepted. Any other difference is rejected.
 - Equal inputs give byte-identical result JSON in the same process and in a new one.
@@ -134,8 +137,11 @@ Rejection:
 
 - `test_saved_deltas_must_be_recorded`: each delta missing or null, in each of the three copies, plus the accepted null forms for a missing and a zero prior
 - `test_saved_history_count_must_be_an_integer`: Boolean, string and float, in each copy
+- `test_run_id_field_is_strict`: `bytes` and `bytearray` holding a complete run ID are rejected in both run ID fields
+- `test_candidate_targets_minimum`: an empty tuple is rejected by the field limit, and one target is accepted
+- `test_profile_dates_maximum`: 60 dates are accepted, and 61 are rejected by the field limit
 - `test_rule_1_run_id`
-- `test_rule_2_profile_dates`: empty on a ready run, populated on a blocked run, unordered, repeated, 61 dates and a wrong last date
+- `test_rule_2_profile_dates`: empty on a ready run, populated on a blocked run, unordered, repeated and a wrong last date
 - `test_rule_3_targets_and_pins`: missing, extra and reordered targets; wrong scope, measure, date, snapshot, pack version and walker version
 - `test_rule_4_control_assessment`
 - `test_rule_5_profile_history_and_sources`

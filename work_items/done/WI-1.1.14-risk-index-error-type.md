@@ -2,9 +2,17 @@
 
 ## Status
 
-**IN PROGRESS** - Corrects a defect against the merged PRD-1.1-v2 contract. It is a prerequisite of WI-5.1.7 and not of WI-5.1.6.
+**DONE** - Merged to `main` on 2026-12-27 as MERGE_SHA_231: the risk index fix and its tests in [PR #231](https://github.com/tomanizer/risk-manager/pull/231). Before the merge, an independent agent review passed and CI passed. The agent review is model output, not human approval.
 
 ## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time.
+
+**IN PROGRESS** - Corrects a defect against the merged PRD-1.1-v2 contract. It is a prerequisite of WI-5.1.7 and not of WI-5.1.6.
 
 - None.
 

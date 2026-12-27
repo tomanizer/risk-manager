@@ -2,6 +2,16 @@
 
 ## Status
 
+**DONE** - Merged to `main` on 2026-12-27 as MERGE_SHA_232: the v2 types, run identity and routing rules, with their tests in [PR #232](https://github.com/tomanizer/risk-manager/pull/232). Before the merge, an independent agent review passed and CI passed. The agent review is model output, not human approval.
+
+## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time.
+
 **IN PROGRESS** - Slice A of the v2 daily run: contracts, run identity and routing policy. The repository owner approved the three-part split on 2026-12-27 and PM assigned the IDs.
 
 | Slice | Work item | Outcome |
@@ -11,8 +21,6 @@
 | C | WI-5.1.8 | Saved results, replay and public export |
 
 The order is A, B, C. Each slice is one PR and starts after the previous one merges. Nothing in v2 is exported from the package before slice C.
-
-## Blocker
 
 - None. Every contract in the PRD's "Dependencies and sequencing" table was checked against the code on `main` at df99832. See "Verified upstream contracts".
 
