@@ -119,7 +119,7 @@ Inputs:
 - linked ADRs
 - changed files
 - tests
-- Gemini and Copilot review comments if present
+- external review bot comments (for example Copilot or Codex) if present
 
 Outputs:
 
@@ -173,13 +173,14 @@ Use this role to detect:
 2. PM agent chooses one ready slice
 3. If not ready, route to issue planner or spec work
 4. Coding agent implements and opens draft PR
-5. Wait for Gemini and Copilot comments
-6. Review agent triages all comments:
+5. When CI passes, review agent reviews the draft PR and reports PASS or required changes
+6. After PASS, mark the PR ready and wait up to 15 minutes for external review bot comments (for example Copilot or Codex)
+7. Review agent triages all comments:
    - must fix
    - optional
    - not applicable
-7. Coding agent applies accepted fixes
-8. PM agent produces a morning summary:
+8. Coding agent applies accepted fixes; any change beyond small merge-readiness fixes needs a new review verdict on the new head before merge
+9. PM agent produces a morning summary:
    - mergeable
    - blocked
    - needs decision
@@ -204,7 +205,7 @@ The loop should stop and escalate to a human if:
 - an ADR is missing for a blocking decision
 - the coding agent would need to widen scope
 - the review agent finds contract drift
-- Gemini or Copilot identifies a real blocking defect
+- an external review bot (for example Copilot or Codex) identifies a real blocking defect
 - the branch diverges materially from the intended slice
 
 ## Invocation templates
@@ -240,9 +241,10 @@ Recommended cadence:
 3. create a fresh branch from current `main`
 4. start coding session using only that brief plus linked artifacts
 5. push draft PR
-6. wait for GitHub comments
-7. start review session to triage the PR and bot comments
-8. if fixes are required, return to the coding session with only the accepted findings
+6. wait for CI to pass
+7. start review session on the draft PR; if fixes are required, return to the coding session with only the accepted findings, then review the new head
+8. after PASS, mark the PR ready, wait up to 15 minutes for external review bot comments (for example Copilot or Codex), and triage them
+9. if triage leads to a change beyond small merge-readiness fixes, get a new review verdict on the new head
 
 For repo-health work, run a separate drift-monitor session against current `main` and route the resulting findings through PM or a human rather than converting them directly into ad hoc coding.
 
@@ -258,7 +260,8 @@ Recommended cadence:
 4. close or stop that PM session
 5. create a fresh branch from current `main`
 6. open a fresh Claude Code session for coding
-7. open a fresh Claude Code session for review after the PR exists
+7. open a fresh Claude Code session for review after the PR exists and CI passes
+8. after PASS, follow steps 6-9 of the recommended nightly loop
 
 ### GitHub Copilot coding agent
 
@@ -277,15 +280,15 @@ Recommended cadence:
 4. create the implementation branch from current `main`
 5. assign the issue to Copilot coding agent or ask Copilot to create a PR
 6. wait for the Copilot PR
-7. run your review agent locally against the PR plus bot comments
+7. run your review agent locally against the PR after CI passes
+8. after PASS, follow steps 6-9 of the recommended nightly loop
 
 ## Morning checklist
 
 Every morning, review:
 
 - open draft PRs
-- unresolved Gemini comments
-- unresolved Copilot comments
+- unresolved external review bot comments (for example Copilot or Codex)
 - PM morning summary
 - any slice that should be split instead of merged
 
