@@ -1,5 +1,5 @@
 version: 2
-last_updated: 2026-12-24
+last_updated: 2026-12-27
 # PM boundary decisions recorded inline; see closed_decisions at module dashboard level.
 
 module_dashboards:
@@ -22,14 +22,14 @@ module_dashboards:
       - governance-ready handoff output
     summary: >-
       Deterministic risk analytics and controls-integrity foundations are
-      implemented. The bounded daily orchestrator exists. PRD-4.2-v2 contracts
-      interpretive Quant Walker output; typed-contract and inference implementation
-      (WI-4.2.4–4.2.7) is still outstanding. Multi-walker orchestration and
-      governance-ready narrative output beyond typed handoff are still missing.
+      implemented, including checks on source observations, control input and saved
+      evidence. The Quant Walker v2 and Time Series Walker v1 return typed
+      interpretations with telemetry. Synthetic daily VaR packs are available. The daily
+      orchestrator still runs the single-walker v1 flow and does not use either
+      interpretation. Multi-walker orchestration (WI-5.1.6) is not built, and
+      governance-ready narrative output beyond typed handoff is still missing.
     current_mvp_blockers:
-      - Quant Walker v2 interpretive implementation (PRD-4.2-v2; WI-4.2.4–4.2.7) is not yet on main.
-      - Time Series Walker v1 implementation (PRD-4.3; WI-4.3.1–WI-4.3.4) is not yet on main.
-      - Daily Risk Investigation Orchestrator v2 implementation (PRD-5.1-v2; WI-5.1.5–5.1.6) is not yet on main.
+      - Daily Risk Investigation Orchestrator v2 implementation (PRD-5.1-v2; WI-5.1.6) is not built. It waits for the repository owner's decision on the proposed three-part split.
     not_required_for_mvp:
       - Market Context Walker
       - Critic / Challenge Walker
@@ -51,16 +51,16 @@ module_dashboards:
       - id: analytical_interpretation
         label: Analytical interpretation
         goal: explain quantitative movement and historical context
-        status: partial
+        status: done
         notes: >-
-          Quant Walker remains delegate-only in code; PRD-4.2-v2 defines interpretive
-          output — implementation pending. Time Series Walker v1 is specified by PRD-4.3;
-          implementation is not yet on main.
+          Quant Walker v2 (PRD-4.2-v2) and Time Series Walker v1 (PRD-4.3) return typed
+          interpretations on main. The daily orchestrator does not call them for
+          interpretation yet.
       - id: workflow_orchestration
         label: Workflow orchestration
         goal: route, synthesize, challenge, and hand off the investigation
         status: partial
-        notes: Daily orchestrator exists but is single-walker only.
+        notes: Daily orchestrator exists but is single-walker only. The multi-walker v2 run (WI-5.1.6) is not built.
       - id: governance_handoff
         label: Governance-ready handoff
         goal: produce management-ready conclusions and actions
@@ -81,6 +81,8 @@ module_dashboards:
           - get_risk_history
           - get_risk_change_profile
           - fixture loader and business-day resolver
+          - source observation validation (WI-1.1.12)
+          - profile calendar window, and live and saved profile history checks (WI-1.1.13)
         missing_for_mvp: []
         missing_prds: []
         needs_new_prd_version: false
@@ -93,6 +95,7 @@ module_dashboards:
           - IntegrityAssessment service
           - shared evidence refs
           - replay and validation coverage
+          - control input validation and validate_assessment (WI-2.1.7)
         missing_for_mvp:
           - none
         missing_prds: []
@@ -113,28 +116,30 @@ module_dashboards:
         next_slice: Keep stable unless downstream consumers require richer walker-owned output.
       - component_ref: WALKER-QUANT
         layer: walker
-        current_state: delegate_only
+        current_state: implemented
         implemented_now:
-          - summarize_change delegate over get_risk_change_profile
-        missing_for_mvp:
-          - interpretive quantitative walker output
+          - summarize_change returning QuantInterpretation over get_risk_change_profile
+          - validate_for_handoff consistency check
+          - walker telemetry
+          - replay-determinism tests
+        missing_for_mvp: []
         missing_prds: []
         needs_new_prd_version: false
-        next_version_reason: >-
-          PRD-4.2-v2 is merged; remaining gap is implementation per WI-4.2.4–4.2.7.
-        next_slice: >-
-          Deliver WI-4.2.4–4.2.7 (typed contracts, inference, telemetry, replay tests) per PRD-4.2-v2.
+        next_version_reason: ""
+        next_slice: No MVP gap in the walker. WI-5.1.6, not yet built, will be its first orchestrator consumer.
       - component_ref: WALKER-TIME-SERIES
         layer: walker
-        current_state: not_started
-        implemented_now: []
-        missing_for_mvp:
-          - full time-series interpretation capability
+        current_state: implemented
+        implemented_now:
+          - assess_time_series returning TimeSeriesAssessment over get_risk_change_profile
+          - validate_for_handoff consistency check
+          - walker telemetry
+          - replay-determinism tests
+        missing_for_mvp: []
         missing_prds: []
         needs_new_prd_version: false
-        next_version_reason: >-
-          PRD-4.3 is the v1 contract; implementation (WI-4.3.1–WI-4.3.4) is not yet on main.
-        next_slice: Deliver WI-4.3.1–WI-4.3.4 per PRD-4.3.
+        next_version_reason: ""
+        next_slice: No MVP gap in the walker. WI-5.1.6, not yet built, will be its first orchestrator consumer.
       - component_ref: ORCH-DAILY-RISK-INVESTIGATION
         layer: orchestrator
         current_state: partial
@@ -144,6 +149,7 @@ module_dashboards:
           - challenge gate
           - typed handoff
           - shared telemetry
+          - synthetic daily VaR packs for v2 (WI-5.1.5)
         missing_for_mvp:
           - multi-walker routing
           - multi-walker synthesis
@@ -152,10 +158,10 @@ module_dashboards:
         needs_new_prd_version: false
         next_version_reason: >-
           PRD-5.1-v2 is the multi-walker contract. Only the v1 control-gate flow is
-          implemented; WI-5.1.5 and WI-5.1.6 are not yet on main.
+          implemented. The v2 fixtures (WI-5.1.5) are on main; WI-5.1.6 is not built.
         next_slice: >-
-          Deliver WI-5.1.5 (synthetic daily VaR packs) per PRD-5.1-v2. WI-5.1.6 is
-          blocked on upstream contracts.
+          Repository owner decides on the proposed three-part split of WI-5.1.6. Its
+          upstream contracts are on main, but the item stays blocked until then.
       - component_ref: WALKER-GOVERNANCE-REPORTING
         layer: walker
         current_state: not_started
@@ -167,12 +173,10 @@ module_dashboards:
         next_version_reason: >-
           Post-MVP (PM decision 2026-04-19). Typed DailyRunResult handoff is sufficient
           for MVP. Governance Walker input types depend on Quant Walker v2 and Time
-          Series Walker v1 typed outputs; both are specified (PRD-4.2-v2, PRD-4.3) but
-          interpretive implementations are not yet on main.
+          Series Walker v1 typed outputs; both are on main (PRD-4.2-v2, PRD-4.3).
         next_slice: >-
-          Post-MVP (near-term) — author Governance / Reporting Walker v1 PRD once
-          interpretive outputs from Quant (WI-4.2.4–4.2.7) and Time Series (WI-4.3.x)
-          are available for handoff design.
+          Post-MVP (near-term) — author Governance / Reporting Walker v1 PRD. The
+          interpretive outputs from Quant and Time Series are available for handoff design.
       - name: Production integration
         layer: cross-cutting
         current_state: not_started
@@ -185,22 +189,22 @@ module_dashboards:
           Post-MVP (PM decision 2026-04-19). MVP is fixture-backed and operator-invoked.
           Live-data integration and database persistence are a near-term post-MVP priority.
         next_slice: >-
-          Post-MVP — author production integration PRD after Module 1 analytical
-          interpretation layer is contracted (Quant Walker v2 per PRD-4.2-v2;
-          Time Series Walker v1 per PRD-4.3).
+          Post-MVP — author production integration PRD. The Module 1 analytical
+          interpretation layer is contracted and implemented (Quant Walker v2 per
+          PRD-4.2-v2; Time Series Walker v1 per PRD-4.3).
     prd_lineage:
       - capability: Risk Analytics
         active_prd: PRD-1.1-v2
         status: active
         supersedes: PRD-1.1-v1
         next_needed_prd: ""
-        why: Current deterministic bounded scope is stable.
+        why: Current deterministic bounded scope is stable. WI-1.1.12 and WI-1.1.13 added input and history checks under the same PRD.
       - capability: Controls Integrity
         active_prd: PRD-2.1
         status: active
         supersedes: ""
         next_needed_prd: ""
-        why: Current bounded trust-assessment scope is stable.
+        why: Current bounded trust-assessment scope is stable. WI-2.1.7 added control input checks under the same PRD.
       - capability: Data Controller Walker
         active_prd: PRD-4.1
         status: active
@@ -214,14 +218,14 @@ module_dashboards:
         next_needed_prd: ""
         why: >-
           v2 defines interpretive QuantInterpretation output; v1 is archived.
-          Module 1 MVP still needs the WI-4.2.4–4.2.7 implementation on main.
+          WI-4.2.4 to WI-4.2.7 are done and on main.
       - capability: Time Series Walker
         active_prd: PRD-4.3
         status: active
         supersedes: ""
         next_needed_prd: ""
         why: >-
-          v1 contract is PRD-4.3; implementation (WI-4.3.x) is outstanding on main.
+          v1 contract is PRD-4.3. WI-4.3.1 to WI-4.3.4 are done and on main.
       - capability: Daily Risk Investigation Orchestrator
         active_prd: PRD-5.1-v2
         status: active
@@ -229,8 +233,8 @@ module_dashboards:
         next_needed_prd: ""
         why: >-
           v2 defines the multi-walker investigation; v1 is archived and still governs
-          the implemented start_daily_run flow. The v2 implementation (WI-5.1.5–5.1.6)
-          is outstanding on main.
+          the implemented start_daily_run flow. The v2 fixtures (WI-5.1.5) are on main.
+          The v2 run (WI-5.1.6) is not built.
       - capability: Governance / Reporting Walker
         active_prd: ""
         status: missing
@@ -238,15 +242,13 @@ module_dashboards:
         next_needed_prd: PRD-TBD-Governance-Reporting-Walker-v1
         why: >-
           Post-MVP (near-term). Typed handoff sufficient for MVP per PM decision 2026-04-19;
-          PRD to be authored after interpretive outputs exist on main (PRD-4.2-v2 Quant,
-          PRD-4.3 Time Series).
+          the interpretive outputs it needs are on main (PRD-4.2-v2 Quant, PRD-4.3 Time
+          Series), and the PRD is not yet authored.
     in_progress_items: []
     next_recommended_slices:
-      - "Deliver WI-5.1.5 (synthetic daily VaR packs) per PRD-5.1-v2 — Coding Agent, once PRD-5.1-v2 is merged or approved for stacking."
-      - "Deliver WI-4.2.4–4.2.7 (Quant Walker v2 implementation per PRD-4.2-v2) — Coding Agent / Issue Planner."
-      - "Deliver WI-4.3.1–WI-4.3.4 per PRD-4.3 (Time Series Walker v1) — Coding Agent / Issue Planner."
-      - "Deliver WI-5.1.6 (multi-walker daily run) per PRD-5.1-v2 — blocked on WI-5.1.5 and the upstream contracts listed in the PRD."
-      - "[Post-MVP] Author Governance / Reporting Walker v1 PRD after interpretive implementations land (PRD-4.2-v2 Quant, PRD-4.3 Time Series)."
+      - "Decide on the proposed three-part split of WI-5.1.6 (multi-walker daily run) — repository owner."
+      - "Deliver WI-5.1.6 per PRD-5.1-v2 — blocked until that decision, then PM assigns the work-item IDs. Upstream contracts and WI-5.1.5 are on main."
+      - "[Post-MVP] Author Governance / Reporting Walker v1 PRD. The interpretive implementations it needs are on main (PRD-4.2-v2 Quant, PRD-4.3 Time Series)."
       - "[Post-MVP near-term priority] Author production integration PRD for live-data and database persistence."
     post_mvp_enhancements:
       - Live-data integration and production database adapter (near-term priority — see closed decision DECISION-MVP-01)
@@ -296,6 +298,7 @@ module_dashboards:
       - "2026-04-20: Quant Walker lineage — active PRD PRD-4.2-v2 (supersedes PRD-4.2); MVP blockers and slices updated for merged contract vs implementation gap."
       - "2026-04-20: Time Series Walker v1 contract recorded as PRD-4.3; registry lineage replaces PRD-TBD-Time-Series-Walker-v1; dashboard regenerated."
       - "2026-12-24: Daily orchestrator lineage — active PRD PRD-5.1-v2 (supersedes PRD-5.1); next slice is WI-5.1.5. No v2 implementation is on main."
+      - "2026-12-27: PRs #210 to #227 merged. Quant Walker v2 (WI-4.2.5 to WI-4.2.7) and Time Series Walker v1 (WI-4.3.2 to WI-4.3.4) are implemented; risk observation, profile history and control input checks (WI-1.1.12, WI-1.1.13, WI-2.1.7) and synthetic daily VaR packs (WI-5.1.5) are on main. WI-5.1.6 is not built and waits for the repository owner's decision on its split."
 
 components:
   modules:
@@ -389,32 +392,29 @@ components:
         - PRD-4.2
       missing_prds: []
       needs_new_prd_version: false
-      next_version_reason: >-
-        PRD-4.2-v2 is merged; implement interpretive output per WI-4.2.4–4.2.7 for Module 1 MVP.
-      delivery_stage: delegate_implemented
+      next_version_reason: ""
+      delivery_stage: interpretive_implemented
       mvp_relevance:
         - MODULE-1-VAR
-      missing_for_mvp:
-        - interpretive quantitative output
+      missing_for_mvp: []
       next_recommended_slices:
-        - Deliver WI-4.2.4–4.2.7 per PRD-4.2-v2 (typed contracts, inference, telemetry, replay tests).
+        - No MVP gap in the walker; WI-5.1.6, not yet built, will consume its output.
     - id: WALKER-TIME-SERIES
       name: Time Series Walker
-      status: in-progress
-      contract_status: draft
+      status: implemented
+      contract_status: implemented
       active_prds:
         - PRD-4.3
       superseded_prds: []
       missing_prds: []
       needs_new_prd_version: false
       next_version_reason: ""
-      delivery_stage: not_started
+      delivery_stage: interpretive_implemented
       mvp_relevance:
         - MODULE-1-VAR
-      missing_for_mvp:
-        - full time-series interpretation capability
+      missing_for_mvp: []
       next_recommended_slices:
-        - Deliver WI-4.3.1–WI-4.3.4 per PRD-4.3.
+        - No MVP gap in the walker; WI-5.1.6, not yet built, will consume its output.
     - id: WALKER-DATA-CONTROLLER
       name: Data Controller Walker
       status: implemented
@@ -450,13 +450,13 @@ components:
       needs_new_prd_version: true
       next_version_reason: >-
         Post-MVP (PM decision 2026-04-19). Typed handoff sufficient for MVP.
-        Upstream contracts are PRD-4.2-v2 and PRD-4.3; author Governance PRD after interpretive
-        implementations are on main for handoff design.
+        Upstream contracts are PRD-4.2-v2 and PRD-4.3. Both interpretive implementations
+        are on main and available for handoff design.
       delivery_stage: not_started
       mvp_relevance: []
       missing_for_mvp: []
       next_recommended_slices:
-        - Post-MVP (near-term) — author Governance / Reporting Walker v1 PRD once Quant (WI-4.2.4–4.2.7) and Time Series (WI-4.3.x) interpretive outputs exist on main.
+        - Post-MVP (near-term) — author Governance / Reporting Walker v1 PRD. The Quant and Time Series interpretive outputs it needs are on main.
     - id: WALKER-CRITIC-CHALLENGE
       name: Critic / Challenge Walker
       status: proposed
@@ -483,7 +483,7 @@ components:
       needs_new_prd_version: false
       next_version_reason: >-
         PRD-5.1-v2 defines the multi-walker flow; only the single-walker v1 flow is
-        implemented. Implement v2 per WI-5.1.5 and WI-5.1.6 for Module 1 MVP.
+        implemented. The v2 fixtures (WI-5.1.5) are on main. Module 1 MVP still needs WI-5.1.6.
       delivery_stage: workflow_partial
       mvp_relevance:
         - MODULE-1-VAR
@@ -492,7 +492,7 @@ components:
         - multi-walker synthesis
         - governance-ready downstream path
       next_recommended_slices:
-        - Deliver WI-5.1.5 per PRD-5.1-v2; WI-5.1.6 follows once its upstream contracts are on main.
+        - Repository owner decides on the proposed split of WI-5.1.6, then deliver it per PRD-5.1-v2.
     - id: ORCH-LIMIT-BREACH
       name: Limit Breach
       status: proposed
