@@ -2,7 +2,7 @@
 
 ## Status
 
-**READY** - Slice A of the v2 daily run: contracts, run identity and routing policy. The repository owner approved the three-part split on 2026-12-27 and PM assigned the IDs.
+**IN PROGRESS** - Slice A of the v2 daily run: contracts, run identity and routing policy. The repository owner approved the three-part split on 2026-12-27 and PM assigned the IDs.
 
 | Slice | Work item | Outcome |
 | --- | --- | --- |
