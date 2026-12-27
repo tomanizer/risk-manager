@@ -592,6 +592,150 @@ Returns:
 
 The default `lookback_window=60` applies here as 60 business days ending on `as_of_date`, inclusive of `as_of_date`.
 
+## Profile window and history validation
+
+### Purpose and boundary
+
+Consumers such as the Daily Risk Investigation orchestrator need the dates of the default profile window, and need to know that a summary or profile and its dated history describe the same observations, both when retrieved and after reload.
+
+The risk analytics module owns these checks. They are deterministic and read-only. They add no retrieval operation, statistic, status or threshold, and consumers must not reimplement them. Export these names from `src.modules.risk_analytics`:
+
+| Public name | Contract |
+| --- | --- |
+| `PROFILE_WINDOW_DAYS: int` | `60`, the `baseline_window` of the volatility policy. It is not configurable. |
+| `get_profile_dates(as_of_date: date, *, fixture_index: FixtureIndex) -> tuple[date, ...]` | Returns the business dates of the default window |
+| `validate_profile_history(summary: RiskSummary, history: RiskHistorySeries, *, fixture_index: FixtureIndex) -> None` | Live check: the pair equals what the pinned index produces |
+| `validate_saved_profile_history(summary: RiskSummary, history: RiskHistorySeries, *, profile_dates: tuple[date, ...]) -> None` | Saved check: one stored pair agrees with itself and its stored dates |
+| `validate_saved_profile_sources(evidence: tuple[tuple[RiskSummary, RiskHistorySeries], ...]) -> None` | Saved check: stored pairs can share one source pack |
+
+Rules common to all four functions:
+
+- `summary` may be a `RiskSummary` or a `RiskChangeProfile`
+- the live and saved history checks cover the default request only: comparison with the prior business day, `lookback_window=60` and `require_complete=False`; a result that differs because other options were used is rejected
+- every contradiction raises `ValueError`; the subclasses `BusinessDayResolutionError` and Pydantic's `ValidationError` satisfy this contract; no `ServiceError`, canonical status or degraded result is returned
+- validators return `None` on success and never change, repair or complete the evidence
+- arguments must be instances of the annotated types; callers handle a `ServiceError` before calling, and the exception for a wrongly typed argument is not specified
+- the functions call no public retrieval operation and emit no telemetry event, so `docs/shared_infra/telemetry.md` and the adoption matrix are unaffected
+- the saved checks use only their arguments: no fixture index, file or default pack
+- numbers are compared for exact binary64 equality with no tolerance; positive and negative zero are equal, and null equals only null
+- the delta tolerance of the standalone output models is unchanged and does not apply here
+
+### Window and dates
+
+`get_profile_dates` uses the calendar of the supplied index and the same window as `get_risk_change_profile`:
+
+- it returns up to `PROFILE_WINDOW_DAYS` calendar dates in ascending order, ending on and including `as_of_date`
+- if the calendar has fewer dates up to the anchor, it returns all of them; on the first calendar date it returns that date alone; it does not pad, and a short window does not by itself change any service status
+- a date with a missing snapshot, a missing row or a degraded observation still occupies its place in the window and is returned
+- an `as_of_date` outside the calendar raises `BusinessDayResolutionError`
+- a calendar date is accepted even if its snapshot is missing, because the function does not read snapshots
+
+The comparison date is the date immediately before the anchor in this window. It is null when the window has one date. An earlier observation is never substituted for a missing one.
+
+A consumer retrieves the matching history by passing the first and last returned dates to `get_risk_history`.
+
+### Live agreement: `validate_profile_history`
+
+The check applies the service's own calculation rules to the same index. It requires:
+
+- the summary's `snapshot_id` exists in the index, belongs to `as_of_date` and has a row for the scope and measure
+- every `RiskSummary` field equals the service result for the default request, including the comparison date, deltas, rolling statistics, count, status, ordered reasons, `data_version`, `service_version` and `generated_at`
+- for a `RiskChangeProfile`, `volatility_regime` and `volatility_change_flag` also equal the service result
+- the history equals the service result for the window in every field: scope, measure, bounds, points, status, ordered reasons and `service_version`
+- the history therefore has exactly one point for each available observation, in calendar order, with its source date, value, snapshot ID and effective quality; an omitted, invented, repeated, reordered or relabelled point is rejected, and a genuine gap is accepted
+
+### Saved agreement: `validate_saved_profile_history`
+
+#### Identity and window
+
+- `profile_dates` is nonempty, strictly increasing, no longer than `PROFILE_WINDOW_DAYS`, and ends on the summary's `as_of_date`
+- the history's `start_date` and `end_date` are the first and last of those dates
+- summary, history and every point have the same measure and the same complete `NodeRef`, including `node_name`
+- summary and history have the same `service_version`; `data_version` exists only on the summary and cannot be cross-checked here
+- `generated_at` is the service's deterministic value, 18:00 UTC on `as_of_date`
+
+#### Observations and deltas
+
+- every populated number in the summary and history is finite, even if an unchecked model copy bypassed model validation
+- points are an ordered subset of `profile_dates`, with unique dates, unique snapshot IDs and status `OK` or `DEGRADED`
+- the anchor point exists and matches `current_value` and the summary's `snapshot_id`
+- `compare_to_date` follows the window rule above; `previous_value` equals the point on that date, including a degraded point, and is null when there is no such point
+- `delta_abs` and `delta_pct` equal the unrounded results of `Delta field semantics (normative)`, including nulls
+- `history_points_used` equals the number of `OK` points
+
+#### Rolling fields
+
+These checks use `OK` points only. They do not recalculate the mean, standard deviation or volatility classifications.
+
+- with no `OK` point, all four rolling fields are null
+- otherwise `rolling_min` and `rolling_max` equal the observed extremes, and `rolling_mean` lies between them inclusive
+- `rolling_std` is null below two `OK` points; from two onwards it is populated and nonnegative, and it is zero when all values are equal
+- when values differ, `rolling_std` is positive, except that zero is accepted if the range is at most five times the smallest positive binary64 value (`5e-324`); in a window of up to 60 points a genuine deviation can round to zero only within that range
+- for a `RiskChangeProfile`, each volatility field is `INSUFFICIENT_HISTORY` exactly when its minimum-history rule fails; the short window is the last ten dates of `profile_dates`, or all of them if fewer, and gaps use up dates
+
+#### Status and reasons
+
+Degraded dates are dates with a `DEGRADED` point. Missing dates are window dates with no point.
+
+| Object | Status, first match applies |
+| --- | --- |
+| History | `DEGRADED` with any degraded date; `PARTIAL` with any missing date; otherwise `OK` |
+| Summary or profile | `DEGRADED` with any degraded or missing date; `MISSING_COMPARE` with no comparison date; otherwise `OK` |
+
+A missing comparison observation is also a missing window date, so the existing precedence gives `DEGRADED`. `MISSING_HISTORY` cannot occur, because the anchor observation exists.
+
+`status_reasons` must match exactly, in the order below. Each reason is the code, a colon and its ISO dates in calendar order separated by commas without spaces. Codes with no dates are omitted, and a clean result has no reasons.
+
+- History: `DEGRADED_DATES`, then `MISSING_DATES`.
+- Summary or profile: `CURRENT_POINT_DEGRADED` on the anchor if it is degraded, then the comparison reasons below, then `DEGRADED_HISTORY_DATES`, then `MISSING_HISTORY_DATES`.
+
+| Comparison | Accepted comparison reasons |
+| --- | --- |
+| No comparison date | `NO_PRIOR_BUSINESS_DAY` on the anchor |
+| `OK` point | None |
+| Degraded point | `COMPARE_POINT_DEGRADED` on the comparison date |
+| No point, snapshot absent | `COMPARE_SNAPSHOT_NOT_FOUND` on the comparison date |
+| No point, clean snapshot without the row | `COMPARE_NODE_MEASURE_NOT_FOUND` on the comparison date |
+| No point, degraded snapshot without the row | `COMPARE_POINT_DEGRADED`, then `COMPARE_NODE_MEASURE_NOT_FOUND`, both on the comparison date |
+
+The saved pair cannot show which of the last three is true. Exactly one of them must be recorded.
+
+### Saved agreement across targets: `validate_saved_profile_sources`
+
+The caller first passes each pair to `validate_saved_profile_history`. This function does not repeat those checks. It treats all pairs as evidence from one pack and requires:
+
+- one `data_version` and one `service_version` across all summaries
+- one snapshot ID for each observed date, and one date for each snapshot ID, across all histories
+- no contradiction about a snapshot's existence: a date reported as `COMPARE_SNAPSHOT_NOT_FOUND` has no point in any history and is not reported as `COMPARE_NODE_MEASURE_NOT_FOUND`
+- no contradiction about a snapshot's quality, using the inferences below
+
+| Evidence for a date | Snapshot quality it proves |
+| --- | --- |
+| An `OK` point | Clean |
+| `COMPARE_NODE_MEASURE_NOT_FOUND` without `COMPARE_POINT_DEGRADED` | Clean |
+| `COMPARE_NODE_MEASURE_NOT_FOUND` with `COMPARE_POINT_DEGRADED` | Degraded |
+| A degraded point | Nothing, because the defect may be in that row only |
+| Any other gap | Nothing about existence or quality |
+
+An empty tuple, a single pair, identical repeated pairs and scopes with different gaps are accepted. The result does not depend on the order of the pairs.
+
+### Out of scope for this section
+
+- live data access, persistence or a file format for saved results
+- new statistics, thresholds, statuses, reason codes or telemetry events
+- changes to the calculation or behaviour of the four existing operations
+- walker, orchestrator or UI changes, including any wording or action based on these checks
+
+### What these checks do not prove
+
+- **Authenticity:** the saved checks show consistency, not origin. A result altered consistently passes. Only a replay with the original pinned pack can confirm the source.
+- **Calendar:** the saved checks cannot show that `profile_dates` are true business dates, or that a short window reflects a short calendar.
+- **Statistics:** the saved checks do not confirm the recorded mean, deviation or volatility classification beyond the rules above.
+- **Raw input:** the validators receive typed models. They cannot detect a delta that was absent from stored JSON and filled in by the model, or a Boolean count converted to an integer. A consumer that needs this checks the raw data first.
+- **Display names:** `node_name` is not part of row lookup and is not compared with the pack.
+- **Repeated scopes:** `validate_saved_profile_sources` does not compare values between pairs for the same scope. The workflow that allows repeated targets owns that rule.
+- **Methodology:** the rolling statistics describe the dispersion of the reported VaR or ES level. They are not market volatility. Agreement does not show that the reported number is correct, that a move is genuine or what caused it.
+
 ## Business rules
 
 1. Current value is mandatory for a valid summary.
@@ -746,6 +890,7 @@ Result:
 - for v1, the effective volatility-policy version is carried by `service_version`
 - any change to volatility bands, window lengths, business-day basis, anchor semantics, inclusivity, or minimum-history rules requires a `service_version` bump and replay-fixture refresh
 - the validation in `Numeric fixture rows` does not require a `service_version` bump or replay-fixture refresh: it changes no calculation rule, and every input accepted under it yields unchanged results
+- the constant, dates and checks in `Profile window and history validation` do not require a `service_version` bump or replay-fixture refresh: they add public names, and the results, statuses, reasons and events of the four existing operations stay unchanged
 - ADR-003 application for this v1 service slice is approved as follows: each output contract retains the replay/version metadata explicitly defined in its field list, but the service must not invent module-local evidence or trace fields
 - explicit typed evidence-reference and trace-context fields are deferred until a dedicated shared-contract slice defines the canonical repo-wide objects for them
 - until then, replayability and auditability for this service are satisfied by pinned request context in replay fixtures and replay test artifacts, plus the replay/version metadata already defined on each output contract
@@ -811,6 +956,7 @@ Result:
 - `NodeRef` includes explicit scope semantics
 - first-order and second-order change outputs are distinct and typed
 - source observations, snapshot quality flags, replay identifiers, and returned numbers conform to `Numeric fixture rows`
+- the five public names in `Profile window and history validation` have the stated signatures and are exported from `src.modules.risk_analytics`
 
 ### Architecture
 
@@ -825,6 +971,14 @@ Result:
 - same snapshot returns same result
 - replay fixtures pass consistently
 - volatility flags are replay-stable for a pinned snapshot
+
+### Profile window and history validation
+
+- `PROFILE_WINDOW_DAYS` is 60, and `get_profile_dates` returns the window used by `get_risk_change_profile`
+- for every default summary or profile that the service returns, the live check and the saved check accept it with its matching history, both directly and after a JSON round trip
+- each rule for live agreement, saved agreement and agreement across targets has at least one rejection test that raises `ValueError`
+- the saved checks run without a fixture index, and no function in that section emits an event
+- existing outputs, replay fixtures and `service_version` values are unchanged
 
 ## Test cases
 
@@ -847,6 +1001,12 @@ Result:
 - whitespace-only replay identifiers on every surface listed in `Replay identifiers`
 - `FixtureIndex` construction from a typed pack containing an unchecked invalid nested copy
 - overflowing `delta_abs`, `delta_pct`, and sample standard deviation, each raising rather than returning null
+- `get_profile_dates` with an anchor outside the calendar
+- live check: wrong snapshot, version, count, comparison date, rolling field or volatility classification; omitted, repeated, relabelled or altered points; results from an explicit different comparison date or, with gaps, `require_complete=True`
+- saved check: invalid `profile_dates` or dates that disagree with the stored history, mismatched scope, name, version or `generated_at`, and a delta changed within the standalone model tolerance
+- saved check: non-finite numbers in unchecked copies, including `rolling_std` and an interior history value
+- saved check: each rolling-field and volatility-availability rule, and reasons that are missing, extra, reordered, misdated or conflicting
+- source check, in both pair orders: conflicting snapshot IDs, dates, versions, snapshot existence or snapshot quality
 
 ### Edge
 
@@ -857,11 +1017,17 @@ Result:
 - degraded row or snapshot in each of the current, comparison, and history positions
 - finite integer and floating-point `RiskHistoryPoint.value` inputs
 - explicit `lookback_window` overriding the default
+- profile window at 1 date, fewer than 60 dates, exactly 60 dates and a longer calendar, with calendar gaps, missing snapshots and missing rows
+- saved check with zero, one and two `OK` points, constant values, and ranges of five and six times the smallest positive binary64 value
+- missing comparison observation with each of its three accepted explanations
+- short-window minimum history where gaps use up dates
+- source check with an empty tuple, repeated pairs, different scoped gaps, and a row-only defect beside a clean point
 
 ### Replay cases
 
 - same pinned snapshot and same resolved request context reproduce the same result
 - replay fixtures pin default and explicit `lookback_window` behavior deterministically
+- repeated `get_profile_dates` calls on the same index return the same dates
 
 ## Minimal fixture pack
 
@@ -895,6 +1061,7 @@ For v1, the governed slices cover:
 - rolling statistics and replay
 - business-day resolution
 - risk observation validation
+- profile window and history validation, which depends on risk observation validation; its tests build their own packs and do not depend on consumer fixtures
 
 ## Decisions taken for v1
 
@@ -912,6 +1079,7 @@ For v1, the governed slices cover:
 - verify degraded and missing status behavior remains explicit and typed
 - verify replay/version metadata is preserved without inventing ad hoc evidence or trace fields
 - verify no hidden aggregation logic or scope collapse is introduced
+- verify the history checks reuse the service's calculation rules, emit no events and claim nothing listed under `What these checks do not prove`
 
 ## Open questions
 
