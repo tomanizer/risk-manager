@@ -2,7 +2,7 @@
 
 ## Status
 
-**DONE** - Merged to `main` on 2026-12-27: [PR #226](https://github.com/tomanizer/risk-manager/pull/226). WI-4.2.5 merged first, in PR #225. The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. Agent and Codex reviews are model output, not human approval.
+**DONE** - Merged to `main` on 2026-12-27: [PR #226](https://github.com/tomanizer/risk-manager/pull/226). WI-4.2.5 merged first, in PR #225. The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. The agent review passed at 5ad975a. The final commit df819c0, a merge of `main`, had CI and Codex checks but no separate agent review. Agent and Codex reviews are model output, not human approval.
 
 ## Blocker
 

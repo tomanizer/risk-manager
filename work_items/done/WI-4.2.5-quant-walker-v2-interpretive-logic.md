@@ -2,7 +2,7 @@
 
 ## Status
 
-**DONE** - Merged to `main` on 2026-12-27: the handoff contract in [PR #216](https://github.com/tomanizer/risk-manager/pull/216), the percentage rule in [PR #217](https://github.com/tomanizer/risk-manager/pull/217) and the implementation in [PR #225](https://github.com/tomanizer/risk-manager/pull/225). The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. One exception in timing: the Codex review of the final commit of PR #217, a merge of `main`, completed about one minute after that merge, also with no findings. Agent and Codex reviews are model output, not human approval.
+**DONE** - Merged to `main` on 2026-12-27: the handoff contract in [PR #216](https://github.com/tomanizer/risk-manager/pull/216), the percentage rule in [PR #217](https://github.com/tomanizer/risk-manager/pull/217) and the implementation in [PR #225](https://github.com/tomanizer/risk-manager/pull/225). The repository owner instructed the merge. Before it, an independent agent review passed, CI passed and a Codex review had no findings. PR #217 has two exceptions. The agent review passed at 5a69c76. The final commit b16eb42, a merge of `main`, had CI and Codex checks but no separate agent review. The Codex review of that commit completed about one minute after PR #217 merged, also with no findings. Agent and Codex reviews are model output, not human approval.
 
 ## Blocker
 
