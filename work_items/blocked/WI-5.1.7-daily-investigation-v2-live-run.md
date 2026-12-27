@@ -17,7 +17,7 @@ The other upstream contracts are on `main`. WI-5.1.6 lists them under "Verified 
 
 `docs/prds/phase-2/PRD-5.1-daily-risk-investigation-orchestrator-v2.md`
 
-Governing sections: "Entry point and request", "Correction links", "Routing and trust gate", "Expected v2 results for the synthetic cases" and "Telemetry". The PRD still labels these WI-5.1.6. The allocation table in WI-5.1.6 decides ownership.
+Governing sections: "Entry point and request", "Correction links", "Routing and trust gate" (the calls), including "Expected v2 results for the synthetic cases", and "Telemetry". WI-5.1.6 owns the routing rules, the `RiskUnit` type and the `supersedes_run_id` model field. WI-5.1.8 owns the package export and the adoption matrix note. This matches the PRD's own labels.
 
 ## Linked ADRs
 

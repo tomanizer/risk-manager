@@ -20,9 +20,9 @@ The order is A, B, C. Each slice is one PR and starts after the previous one mer
 
 `docs/prds/phase-2/PRD-5.1-daily-risk-investigation-orchestrator-v2.md`
 
-Governing sections: "Result contract", "Routing and trust gate" (the rules, not the calls), "Follow-up action", "Completion" and "Run identity".
+Governing sections: "Result contract", "Routing and trust gate" (the rules, not the calls), including "Follow-up action" and "Completion", and "Run identity". From "Entry point and request", only the `RiskUnit` type and the `supersedes_run_id` model field under "Correction links".
 
-The PRD still uses WI-5.1.6 for the whole v2 run. Until its text is updated, the "PRD allocation" table below says which slice owns each requirement.
+The PRD assigns each section, acceptance criterion and test-intent bullet to one slice. "PRD allocation" below repeats those owners and adds the rechecks.
 
 ## Linked ADRs
 
@@ -142,7 +142,7 @@ Changes needed:
 
 Each requirement has one owner. A recheck does not move ownership.
 
-| Bullet in the PRD's WI-5.1.6 "Acceptance criteria" | Owner | Rechecked in |
+| Bullet for the v2 run in the PRD's "Acceptance criteria" | Owner | Rechecked in |
 | --- | --- | --- |
 | Every synthetic case returns its expected v2 result | WI-5.1.7 | WI-5.1.8, on reload |
 | Every requested target is accounted for in order, and no run without an assessed target completes cleanly | WI-5.1.7 | WI-5.1.8, on reload |
@@ -153,7 +153,7 @@ Each requirement has one owner. A recheck does not move ownership.
 | Saved results reload without retrieval, with a rejection test for every rule | WI-5.1.8 | None |
 | v1 results, run IDs and events are unchanged | WI-5.1.8 | Every slice keeps the v1 suites passing |
 
-| Bullet in the PRD's "Test intent for WI-5.1.6" | Owner | Rechecked in |
+| Bullet in the PRD's "Test intent for the v2 run" | Owner | Rechecked in |
 | --- | --- | --- |
 | Short calendar | WI-5.1.7 | None |
 | Constant series | WI-5.1.7 | None |
