@@ -7,6 +7,7 @@ import os
 from collections import Counter
 from datetime import date
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -40,21 +41,21 @@ class FixtureRow(BaseModel):
 
     node_ref: NodeRef
     measure_type: MeasureType
-    value: float
-    status: SummaryStatus
+    value: float = Field(strict=True, allow_inf_nan=False)
+    status: Literal[SummaryStatus.OK, SummaryStatus.DEGRADED]
 
 
 class FixtureSnapshot(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    snapshot_id: str
+    snapshot_id: str = Field(strict=True)
     as_of_date: date
-    is_degraded: bool
+    is_degraded: bool = Field(strict=True)
     rows: tuple[FixtureRow, ...] = Field(default_factory=tuple)
 
     @model_validator(mode="after")
     def validate_snapshot(self) -> "FixtureSnapshot":
-        if not self.snapshot_id:
+        if not self.snapshot_id.strip():
             raise ValueError("snapshot_id must be non-empty")
         return self
 
@@ -62,16 +63,16 @@ class FixtureSnapshot(BaseModel):
 class RiskSummaryFixturePack(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
-    service_version: str
-    data_version: str
+    service_version: str = Field(strict=True)
+    data_version: str = Field(strict=True)
     calendar: tuple[date, ...]
     snapshots: tuple[FixtureSnapshot, ...]
 
     @model_validator(mode="after")
     def validate_pack(self) -> "RiskSummaryFixturePack":
-        if not self.service_version:
+        if not self.service_version.strip():
             raise ValueError("service_version must be non-empty")
-        if not self.data_version:
+        if not self.data_version.strip():
             raise ValueError("data_version must be non-empty")
         if len(self.calendar) < 5:
             raise ValueError("calendar must contain at least 5 business dates")
@@ -106,6 +107,12 @@ class FixtureIndex:
     """Stable helper indexes for the canonical fixture pack."""
 
     def __init__(self, pack: RiskSummaryFixturePack) -> None:
+        # Frozen models still support unchecked model_copy updates. Validate
+        # nested observations again before any lookup or replay pin can use them.
+        checked = RiskSummaryFixturePack.model_validate(pack.model_dump(warnings="error"), strict=True)
+        if checked != pack:
+            raise ValueError("risk pack changes under validation")
+        pack = checked
         self.pack = pack
         self.snapshots_by_id = {snapshot.snapshot_id: snapshot for snapshot in pack.snapshots}
         self.snapshots_by_date = {snapshot.as_of_date: snapshot for snapshot in pack.snapshots}

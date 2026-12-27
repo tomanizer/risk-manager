@@ -198,6 +198,15 @@ def _resolve_compare_context(
     return resolved, compare_snapshot, ()
 
 
+def _sample_std(values: list[float]) -> float | None:
+    if len(values) < 2:
+        return None
+    try:
+        return statistics.stdev(values)
+    except OverflowError as exc:
+        raise ValueError("sample standard deviation exceeds the finite numeric range") from exc
+
+
 def _compute_delta_fields(
     current_value: float,
     previous_value: float | None,
@@ -334,7 +343,7 @@ def get_risk_summary(
 
     n_valid = len(valid_values)
     rolling_mean = statistics.mean(valid_values) if n_valid >= 1 else None
-    rolling_std = statistics.stdev(valid_values) if n_valid >= 2 else None
+    rolling_std = _sample_std(valid_values)
     rolling_min = min(valid_values) if n_valid >= 1 else None
     rolling_max = max(valid_values) if n_valid >= 1 else None
 
@@ -969,7 +978,7 @@ def get_risk_change_profile(
 
     n_valid = len(valid_values)
     rolling_mean = statistics.mean(valid_values) if n_valid >= 1 else None
-    rolling_std = statistics.stdev(valid_values) if n_valid >= 2 else None
+    rolling_std = _sample_std(valid_values)
     rolling_min = min(valid_values) if n_valid >= 1 else None
     rolling_max = max(valid_values) if n_valid >= 1 else None
 
@@ -989,7 +998,7 @@ def get_risk_change_profile(
             short_valid_values.append(hist_row.value)
 
     n_short_valid = len(short_valid_values)
-    short_std = statistics.stdev(short_valid_values) if n_short_valid >= 2 else None
+    short_std = _sample_std(short_valid_values)
 
     volatility_regime = _classify_volatility_regime(
         current_value=current_row.value,
