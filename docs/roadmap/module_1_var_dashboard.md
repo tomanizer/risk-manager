@@ -85,10 +85,11 @@ None recorded.
 ## Next Recommended Slices
 
 1. Deliver WI-5.1.6 (contracts, identity and routing policy) per PRD-5.1-v2 — Coding Agent. It is ready.
-2. Then deliver WI-5.1.7 (live run) and WI-5.1.8 (saved results, replay and public export) in that order. WI-5.1.7 is blocked by WI-5.1.6 and by WI-1.1.14, which makes the risk index raise the ValueError that PRD-1.1-v2 already requires. WI-5.1.8 is blocked by WI-5.1.7 and by the repository owner's open question on saved runs.
-3. Decide the open question in PRD-5.1-v2 on saved runs that name an older walker version — repository owner. It blocks WI-5.1.8 only.
-4. [Post-MVP] Author Governance / Reporting Walker v1 PRD. The interpretive implementations it needs are on main (PRD-4.2-v2 Quant, PRD-4.3 Time Series).
-5. [Post-MVP near-term priority] Author production integration PRD for live-data and database persistence.
+2. Deliver WI-1.1.14 (risk index exception type) per PRD-1.1-v2 — Coding Agent. It can run in parallel with WI-5.1.6 and must merge before WI-5.1.7 starts.
+3. Then deliver WI-5.1.7 (live run) and WI-5.1.8 (saved results, replay and public export) in that order. WI-5.1.7 is blocked by WI-5.1.6 and by WI-1.1.14, which makes the risk index raise the ValueError that PRD-1.1-v2 already requires. WI-5.1.8 is blocked by WI-5.1.7 and by the repository owner's open question on saved runs.
+4. Decide the open question in PRD-5.1-v2 on saved runs that name an older walker version — repository owner. It blocks WI-5.1.8 only.
+5. [Post-MVP] Author Governance / Reporting Walker v1 PRD. The interpretive implementations it needs are on main (PRD-4.2-v2 Quant, PRD-4.3 Time Series).
+6. [Post-MVP near-term priority] Author production integration PRD for live-data and database persistence.
 
 ## Post-MVP Enhancements
 
