@@ -499,6 +499,15 @@ The `src/walkers/` row in `docs/shared_infra/adoption_matrix.md` is already `ado
 - No imports from `agent_runtime`; no direct imports of `src.modules.risk_analytics.service`; no imports from any other `src.walkers.*` package
 - No coupling to `src.modules.controls_integrity.*` (the walker is independent of Data Controller Walker in v1)
 
+### Assessment consistency at handoff
+
+- `TimeSeriesAssessment.validate_for_handoff()` has the stated signature and returns `None` for every assessment returned by `assess_time_series`, directly and after a JSON round trip
+- each row of "What it checks" that can fail has a rejection test that raises `ValueError`
+- a non-finite score raises `ValueError` from `assess_time_series` and is never returned or serialized
+- the method leaves the object unchanged, makes no service or walker entry-point call and emits no event
+- the thresholds and rules exist once in the package
+- `WALKER_VERSION` is importable from `src.walkers.time_series` and keeps its value
+
 ### Replay
 
 - Two-invocation determinism test: equal inputs across two invocations produce equal `TimeSeriesAssessment` instances (equal under pydantic model equality)
@@ -625,6 +634,19 @@ Construct `RiskChangeProfile` instances directly (or via fixtures) covering the 
 - Constructing a `TimeSeriesAssessment` with any mirrored field that disagrees with the nested `risk_change_profile` raises `ValueError`
 - Constructing a `TimeSeriesAssessment` with empty `walker_version` raises `ValueError`
 
+### Handoff tests
+
+Build test-local `RiskChangeProfile` objects or packs, or use the risk fixtures already on `main`. Cover:
+
+- acceptance, live and reloaded, for `OK`, `DEGRADED` and `MISSING_COMPARE` profiles from the service, and for a directly constructed `MISSING_HISTORY` profile, which the service cannot currently return
+- rejection of a change to each interpretive field, to `walker_version`, and to each mirrored field through an unchecked copy
+- rejection of a null score where one is computable, a populated score where none is, and a score that differs in its last binary64 digit
+- rejection of a missing, extra, repeated and reordered caveat code, including each code required by a zero-variance baseline
+- rejection of an undeclared attribute, such as `cause`, added with `model_copy(update=...)` to the assessment, to its profile and to the profile's `node_ref`
+- a finite profile whose score overflows, for example a level of `1.7e308`, a mean of `-1.6e308` and a standard deviation of `5e307`: `assess_time_series` raises `ValueError` and emits no event
+- a `DEGRADED` profile and its assessment rewritten together as `OK`: this passes, and the test records the limit in "Ownership and limits"
+- no service call, walker entry-point call or `operation` event during the check
+
 If any required combination is unreachable with current `risk_analytics` fixtures, the coding agent must cover the maximal subset reachable with existing fixtures and exercise the remainder by constructing `RiskChangeProfile` instances directly in-test (the contract-level tests do not require service-side fixtures).
 
 ## Downstream consumer contract
@@ -644,6 +666,80 @@ A future PRD-5.1-v2 multi-walker routing slice can rely on the following stable 
   - `current_z_score` — `float | None`; consumers must handle `None` explicitly
 - **Replay metadata**: consumers should treat `walker_version` as part of the replay context and propagate it into orchestrator-level telemetry and run identifiers; `snapshot_id`, `data_version`, `service_version`, and `generated_at` are reachable via the nested `risk_change_profile` and align with the upstream-service replay context
 - **Trust-gate boundary**: PRD-5.1-v2 owns the decision of whether to call `assess_time_series` based on Data Controller trust state. The walker itself does not consult or require `IntegrityAssessment`. PRD-5.1-v2's per-target routing rule may therefore be expressed as: "for each `selected_targets` entry whose Data Controller `trust_state` permits analytical interpretation, call `assess_time_series`"
+
+### Assessment consistency at handoff
+
+A consumer must be able to prove that an assessment agrees with the profile it carries, both when it is returned and after it is reloaded from JSON. The walker owns that check.
+
+**Method:** `TimeSeriesAssessment.validate_for_handoff(self) -> None`
+
+It takes no arguments and is not a second walker entry point. It uses only the object itself: no fixture index, file, clock, service call, walker entry point or other walker.
+
+#### What it checks
+
+| Part of the assessment | Check |
+| --- | --- |
+| `current_z_score` | Derived again from the nested `risk_change_profile` with the rule in "Z-score derivation". A null equals only null. A number must be equal in binary64 with no tolerance; positive and negative zero are equal. |
+| `trend_assessment`, `outlier_flag`, `regime_change_signal`, `confidence` | Derived again with the rules in "Classification vocabularies and inference rules", then compared for equality |
+| `caveat_codes` | Derived again. The complete tuple must be equal, including order. A missing, extra, repeated or reordered code is rejected. |
+| `node_ref`, `measure_type`, `as_of_date`, `compare_to_date`, `volatility_regime`, `volatility_direction`, `snapshot_id`, `generated_at` | Compared with the profile under the mirrored-field invariants. Construction already checks them. The method repeats the comparison because an unchecked copy bypasses construction. |
+| `walker_version` | Compared with the current `WALKER_VERSION` |
+| Undeclared attributes | Rejected on the assessment and on every model nested in it, including any added by an unchecked copy such as `model_copy(update=...)` |
+| `risk_change_profile` | Read as input. Its figures, status and reasons are neither recalculated nor confirmed. |
+
+- The method and `assess_time_series` use one implementation of the rules. A second copy of a threshold, precedence or vocabulary mapping is not allowed.
+- The z-score is a walker interpretation of recorded statistics. Deriving it again does not recalculate the mean, the standard deviation or any other canonical figure.
+- Pydantic model equality ignores undeclared attributes, so comparing two models does not satisfy that row on its own.
+
+#### Finite score
+
+`current_z_score` is null or finite, because JSON cannot carry an infinite value and a reloaded assessment would then contradict its labels. If the inputs are available but the binary64 result is not finite, `assess_time_series` raises `ValueError`, returns no assessment and emits no event. It does not replace the result with null or an invented bound. This follows the rule for returned numbers in PRD-1.1-v2. It is the only case in which a returned profile gives no assessment, and needs inputs near the binary64 limits.
+
+#### Result and failures
+
+- On success the method returns `None`. The consumer keeps the original object.
+- Every disagreement in the table raises `ValueError`. Pydantic's `ValidationError` is a subclass and satisfies this contract.
+- A failure is never returned as a `ServiceError`, status, caveat or lower confidence, and nothing is repaired, sorted or filled in.
+- A `ServiceError` outcome has no assessment to check. The consumer keeps it unchanged and does not call the method.
+- Field values must have their declared types, as they do after normal construction or JSON validation. The exception for a wrongly typed value in an unchecked copy is not specified.
+
+Construction does not check the score, labels or confidence against the rules, so an inconsistent assessment can still be built. It must not pass this method.
+
+#### Live and saved use
+
+The method is the same for a live object and one reloaded with `TimeSeriesAssessment.model_validate_json`. For a profile whose numbers are finite, every assessment returned by `assess_time_series` passes in both forms, and the reloaded object equals the original. JSON validation itself rejects an unknown field, an unknown enum value or a missing field that has no default, before this method can run.
+
+An assessment saved under another `walker_version` is rejected, because these rules cannot confirm it. Replay it with the code of that version.
+
+#### Evidence, status and meaning
+
+- The nested profile is the evidence. Its `status`, ordered `status_reasons`, snapshot and versions stay on it unchanged and are not summarized or replaced. Neither side adds an `EvidenceRef`.
+- The profile decides which caveats and confidence are valid. A `DEGRADED` profile requires `DEGRADED_UPSTREAM` and never allows `HIGH` or `MEDIUM` confidence. A zero standard deviation requires a null score, `INSUFFICIENT_HISTORY` for both level and outlier, both matching caveats and `ZERO_VARIANCE_BASELINE`.
+- This walker has no significance field. `outlier_flag` carries the size of the deviation and must match the score exactly. For example, a null score with `EXTREME_OUTLIER` is rejected.
+- No field can state a cause. `trend_assessment` gives the current level relative to its baseline, not a slope, persistence or forecast. `regime_change_signal` and the volatility fields describe dispersion of the reported risk level, not market volatility or a market event. Closed vocabularies, `extra="forbid"` and the undeclared-attribute check keep any other claim out. Text placed in the profile's own fields is covered by module and orchestrator checks.
+
+#### Ownership and limits
+
+The ownership table in PRD-4.2-v2, "Interpretation consistency at handoff", applies here with `TimeSeriesAssessment` in place of `QuantInterpretation`: the module checks the facts, each walker checks its own output, and the orchestrator checks scope, pins, equal profiles, raw JSON and routing. The orchestrator calls this method and must not reimplement it. This walker does not call the module validators or the Quant Walker.
+
+The method does not prove:
+
+- **Authenticity:** that the profile came from the governed service, or that the object was not altered consistently. A `DEGRADED` profile and its assessment rewritten together as `OK` pass. The module checks and a replay with the original pinned pack cover this.
+- **Cause:** why the figure moved, or whether the move is genuine, acceptable or explained.
+- **Correctness of the facts:** that the VaR or ES level, statistics or volatility classifications are right.
+- **Raw input:** that every key was present in stored JSON. An omitted `caveat_codes` key is read as empty. That is rejected when the profile requires a code and cannot be detected when it does not.
+
+#### Version and telemetry
+
+- `WALKER_VERSION` stays `time_series-v1.0.0`. This is the first implementation of that version, and the method adds no field, vocabulary member, threshold or precedence rule.
+- `WALKER_VERSION` is exported from `src.walkers.time_series`, so that a consumer can record it even when the walker did not run.
+- The method emits no event. "Exactly one event per call" continues to apply to `assess_time_series` only, and the adoption matrix does not change because of it.
+
+#### Delivery and dependencies
+
+- WI-4.3.3 delivers the method, the finite-score rule and their tests. It depends only on WI-4.3.2.
+- It does not need WI-1.1.12, WI-1.1.13 or the synthetic packs from WI-5.1.5. Its tests use test-local profiles or packs and the risk fixtures already on `main`, and must not import the WI-5.1.5 builder.
+- WI-5.1.6 consumes the method after WI-4.3.4, and needs WI-1.1.12 and WI-1.1.13 for the module checks.
 
 ### What PRD-5.1-v2 must not assume
 
@@ -678,6 +774,7 @@ This PRD is implemented by four bounded work items. The PM / Issue Planner deriv
    - define `TimeSeriesAssessment` and the five `StrEnum` vocabularies (`TrendAssessment`, `OutlierFlag`, `RegimeChangeSignal`, `TimeSeriesConfidence`, `TimeSeriesCaveatCode`) in a `contracts.py` (or `contracts/` package) module
    - pin `WALKER_VERSION = "time_series-v1.0.0"` at module level
    - define the `assess_time_series` entry-point signature only (raise `NotImplementedError` body); no classification or service call yet
+   - do not add a `validate_for_handoff()` stub, because one that returns without checking would accept contradictions
    - unit tests for typed-model construction, mirrored-field invariants, and enum membership
    - depends on: WI-4.3.1 merged on `main`
 
@@ -687,6 +784,7 @@ This PRD is implemented by four bounded work items. The PM / Issue Planner deriv
    - parity tests (delegation correctness) and classification truth-table tests per `Test intent`
    - replay-determinism tests (two-invocation equality and pinned-upstream snapshot)
    - mirrored-field invariant tests
+   - `TimeSeriesAssessment.validate_for_handoff()`, the finite-score rule and all their tests, per `Assessment consistency at handoff`
    - depends on: WI-4.3.2
    - no telemetry yet (added in WI-4.3.4)
 
@@ -694,7 +792,7 @@ This PRD is implemented by four bounded work items. The PM / Issue Planner deriv
    - add `emit_operation` call in `assess_time_series` per the telemetry table; status mapping per the rules above
    - assert payload discipline (no `RiskChangeProfile` payloads in logs; only low-cardinality fields)
    - extend `docs/shared_infra/adoption_matrix.md` `src/walkers/` row Notes to mention Time Series Walker telemetry coverage with WI-4.3.4 reference (single-line note; no scope expansion)
-   - telemetry tests per `Test intent`
+   - telemetry tests per `Test intent`; the handoff no-event test must still pass
    - depends on: WI-4.3.3
 
 ### Sequencing notes for PM
@@ -737,6 +835,7 @@ This PRD is implemented by four bounded work items. The PM / Issue Planner deriv
 - `walker_version` is pinned at module level; `generated_at` equals `risk_change_profile.generated_at`; no wall-clock leakage
 - Import rules restrict the walker to public `risk_analytics` API plus established type submodule imports; no `agent_runtime`, no private service helpers, no controls-integrity coupling, no other walker package imports
 - Error handling is pass-through: `ServiceError` and `ValueError` propagate unchanged with no walker-introduced fallback or re-wrap
+- `validate_for_handoff()` shares one implementation of the rules with `assess_time_series`, rejects undeclared attributes, and claims nothing listed under `Ownership and limits`
 - Telemetry uses `src.shared.telemetry.emit_operation` exclusively; no module-local status mapping; no `RiskChangeProfile` payloads in log records; only low-cardinality context fields
 - Adoption matrix `src/walkers/` row Notes are extended to reflect Time Series Walker telemetry coverage when WI-4.3.4 lands (no row status change required since `src/walkers/` is already `adopted`)
 - Acceptance criteria, classification truth-table tests, parity tests, and replay tests are sufficient for WI-4.3.2 / WI-4.3.3 / WI-4.3.4 coding without guesswork

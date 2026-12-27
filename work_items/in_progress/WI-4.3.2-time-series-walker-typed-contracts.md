@@ -2,11 +2,11 @@
 
 ## Status
 
-**READY** - PRD-4.3 is merged and materialized as WI-4.3.1 in `work_items/done/`. This is the contract-first implementation slice for the Time Series Walker v1.
+**IN PROGRESS** - PRD-4.3 is merged and materialized as WI-4.3.1 in `work_items/done/`. This is the contract-first implementation slice for the Time Series Walker v1.
 
 ## Blocker
 
-- None. PM can assign this slice to Coding Agent.
+- None.
 
 ## Linked PRD
 
@@ -55,6 +55,7 @@ Create the Time Series Walker v1 package skeleton and typed contract surface bef
 - Replay-determinism tests beyond contract construction and mirrored-field invariants
 - New fixtures or fixture-index extensions
 - Any change to `src/modules/risk_analytics/`
+- A `validate_for_handoff()` method or stub. WI-4.3.3 delivers it. A stub that returns without checking would accept contradictions.
 
 ## Dependencies
 
@@ -94,6 +95,14 @@ Canon:
 - Assert each enum's value set equals the PRD-listed vocabulary exactly.
 - Assert mirrored fields such as snapshot/version/generated metadata must match the nested `RiskChangeProfile` where PRD-4.3 requires invariants.
 - Assert `assess_time_series` raises `NotImplementedError` before WI-4.3.3.
+
+## Candidate implementation
+
+Reference only: commits d02c3c2 and 362755c on codex/daily-var-attribution (3dc2e89). They follow the PRD text on `main`, except for two extra construction rules. Do not take the final files at 3dc2e89, which contain later slices.
+
+- **Reuse:** the package files, the contract tests and the test package marker. The tests import nothing from WI-5.1.5.
+- **Remove:** the constructor check that caveat codes are distinct and sorted, with its test row. PRD-4.3 lists the construction invariants, and this is not one of them.
+- **Remove:** `allow_inf_nan=False` on `current_z_score`. The finite-score rule belongs to WI-4.3.3.
 
 ## Stop conditions
 

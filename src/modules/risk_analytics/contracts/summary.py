@@ -34,7 +34,7 @@ _FLOAT_ADAPTER = TypeAdapter(float)
 
 
 class _RiskContractBase(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, allow_inf_nan=False)
 
     node_ref: NodeRef
     node_level: NodeLevel | None = None
@@ -81,7 +81,7 @@ class _RiskContractBase(BaseModel):
                 values[field_name] = expected
 
         for field_name in ("snapshot_id", "data_version", "service_version"):
-            if field_name in values and not values[field_name]:
+            if field_name in values and (not isinstance(values[field_name], str) or not values[field_name].strip()):
                 raise ValueError(f"{field_name} must be non-empty")
 
         as_of_date = values.get("as_of_date")

@@ -44,11 +44,11 @@ Walker v2 does **not** introduce new quantitative semantics. All deterministic r
 
 ## Why this is the v2 slice
 
-The v1 delegate boundary is now established and tested on `main` (WI-4.2.2). Per Module 1 MVP definition (`docs/roadmap/module_1_var_dashboard.md`, generated from `docs/registry/current_state_registry.yaml`), Module 1 MVP requires actual walker inference over the deterministic risk change output, not bare delegation. The Quant Walker **implementation** on `main` is still **delegate-only** until WI-4.2.4–4.2.7 land; the registry names the first MVP blocker as **interpretive implementation** (this PRD’s contract plus those coding slices), not a missing v2 specification.
+The v1 delegate boundary is now established and tested on `main` (WI-4.2.2). Per Module 1 MVP definition (`docs/roadmap/module_1_var_dashboard.md`, generated from `docs/registry/current_state_registry.yaml`), Module 1 MVP requires actual walker inference over the deterministic risk change output, not bare delegation. The Quant Walker **implementation** on `main` is still **delegate-only** until WI-4.2.5 lands. The typed contracts merged under WI-4.2.4 (PR #193), and WI-4.2.5–4.2.7 remain; the registry names the first MVP blocker as **interpretive implementation** (this PRD’s contract plus those coding slices), not a missing v2 specification.
 
 With **PRD-4.2-v2** merged, this document is the authoritative contract for Quant Walker v2 output. Downstream work depends on it as follows:
 
-1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Drafting can reference this PRD in parallel; wiring and consumption remain gated on **typed output existing on `main`** (WI-4.2.4–4.2.7).
+1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Drafting can reference this PRD in parallel; wiring and consumption remain gated on `summarize_change` **returning the typed output on `main`** (WI-4.2.5–4.2.7). The output type itself is already there (WI-4.2.4, PR #193).
 2. **Governance / Reporting Walker v1 PRD** (post-MVP, near-term per DECISION-MVP-02 in the same dashboard) — deferred until **Time Series Walker v1** output types are contracted; Quant v2 is contracted here (PRD-4.2-v2).
 
 This PRD closes every Open Question from PRD-4.2 v1 that is required for Module 1 MVP, defines the typed downstream contract that PRD-5.1-v2 will reference verbatim, and provides issue decomposition guidance for the Issue Planner.
@@ -130,7 +130,7 @@ The walker must not mutate, reshape, or re-derive any field on `RiskChangeProfil
 
 ### Output type — `QuantInterpretation`
 
-Defined in src/walkers/quant/contracts.py (new module created by the typed-contracts WI; see "Issue decomposition guidance"; path is the planned WI-4.2.4 deliverable, not yet on `main`). Frozen Pydantic model with `extra="forbid"`, consistent with `_RiskContractBase` in `src/modules/risk_analytics/contracts/summary.py` and ADR-001.
+Defined in `src/walkers/quant/contracts.py`, on `main` since WI-4.2.4 (PR #193). Frozen Pydantic model with `extra="forbid"`, consistent with `_RiskContractBase` in `src/modules/risk_analytics/contracts/summary.py` and ADR-001.
 
 Fields (ordered as the model should declare them):
 
@@ -198,11 +198,13 @@ Inputs (all from `profile`): `delta_abs`, `delta_pct`, `rolling_std`, `volatilit
 
 Helper definitions (used by both this rule and the significance rule):
 
+- **Percentage test.** A move reaches a percentage cutoff when `profile.delta_pct is not None and abs(profile.delta_pct) >= cutoff - 5e-16`. The cutoffs are `0.05` and `0.20`. "Percentage cutoffs" below defines the boundary and its limits.
+
 - **`first_order_material`** is `True` when at least one of:
   - `profile.rolling_std is not None and profile.rolling_std > 0 and profile.delta_abs is not None and abs(profile.delta_abs) >= 1.0 * profile.rolling_std`
-  - `profile.delta_pct is not None and abs(profile.delta_pct) >= 0.05`
+  - `profile.delta_pct is not None and abs(profile.delta_pct) >= 0.05 - 5e-16`
 
-  Otherwise `False`. The `1.0 * rolling_std` 1-sigma comparison is the primary materiality signal; the `5%` percentage-delta fallback applies when `rolling_std` is absent or zero but `delta_pct` is available.
+  Otherwise `False`. Both tests always apply, and either one is enough. For example, a move from 100 to 106 with a `rolling_std` of 25 is material on the percentage test alone.
 
 - **`second_order_active`** is `True` when at least one of:
   - `profile.volatility_regime in {VolatilityRegime.ELEVATED, VolatilityRegime.HIGH}`
@@ -226,6 +228,48 @@ Rule (precedence top-to-bottom; first match wins):
 
 `INDETERMINATE` reflects the case where neither first-order nor second-order signal is available (no comparison value AND no volatility classification). When delta is absent (`MISSING_COMPARE`) but volatility classification is available, the rule resolves to `SECOND_ORDER_DRIVEN` (rule 4) or `NEUTRAL` (rule 5) — `delta_abs is None` does not by itself force `INDETERMINATE`, since the volatility context may still be meaningful.
 
+### Percentage cutoffs
+
+The repository owner decided on 2026-12-25 that:
+
+- the percentage test always applies alongside the standard-deviation test
+- a move of exactly 5% or 20% in decimal reaches the cutoff, even when binary rounding leaves the recorded `delta_pct` slightly below it
+
+**Rule**
+
+- Evaluate `abs(profile.delta_pct) >= cutoff - 5e-16` in binary64, in that form. Use the same tolerance for both cutoffs and for increases and decreases.
+- Read the recorded `delta_pct`. Do not recalculate it from the current and prior values, round it or change it. The tolerance affects only this comparison.
+- A null `delta_pct` disables only the percentage test. A null `delta_abs`, or a null or zero `rolling_std`, disables only the standard-deviation test.
+- The standard-deviation comparisons are exact and have no tolerance.
+
+| Cutoff | Lowest `abs(delta_pct)` that passes | Next lower value, which fails |
+| --- | --- | --- |
+| `0.05` | `0.0499999999999995` | `0.049999999999999496` |
+| `0.20` | `0.1999999999999995` | `0.19999999999999948` |
+
+**Examples.** Here `rolling_std` is 25 and the volatility regime is not `HIGH`, so only the percentage test can pass.
+
+| Prior to current | Recorded `delta_pct` | `significance` |
+| --- | --- | --- |
+| 100 to 106 | `0.06` | `MODERATE` |
+| 100.2 to 105.21 | `0.049999999999999906` | `MODERATE` |
+| 100.2 to 95.19 | `-0.05000000000000005` | `MODERATE` |
+| 100.2 to 120.24 | `0.19999999999999993` | `HIGH` |
+| 100.2 to 80.16 | `-0.20000000000000007` | `HIGH` |
+| 100.2 to 105.2099999999 | `0.04999999999900203` | `LOW` |
+| 100.2 to 95.1900000001 | `-0.04999999999900203` | `LOW` |
+| 100.2 to 120.2399999999 | `0.1999999999990019` | `MODERATE` |
+| 100.2 to 80.1600000001 | `-0.19999999999900203` | `MODERATE` |
+
+**Why `5e-16`.** Storing two decimal values in binary64 and dividing can lower the fraction by less than `3e-16` at either cutoff, whatever the size of the values. The tolerance is above that limit, so every move of exactly 5% or 20% passes.
+
+**Known limits**
+
+- A move that is genuinely below a cutoff can pass if its shortfall is less than `8e-16` as a fraction. On a prior of GBP 1bn, that is less than GBP 0.000001. A larger shortfall always fails.
+- That cannot happen when both values have the same number of decimal places and the prior has at most 13 significant digits. GBP 99,999,999,999.99 has 13.
+- The guarantee does not cover a nonzero prior smaller in size than about `2.3e-308`, where binary64 loses precision.
+- The rule uses the values as supplied. It does not correct rounding already present in the source.
+
 ### `SignificanceLevel` vocabulary
 
 ```text
@@ -245,9 +289,9 @@ Helper definition for this rule:
 
 - **`first_order_high`** is `True` when at least one of:
   - `profile.rolling_std is not None and profile.rolling_std > 0 and profile.delta_abs is not None and abs(profile.delta_abs) >= 2.0 * profile.rolling_std`
-  - `profile.delta_pct is not None and abs(profile.delta_pct) >= 0.20`
+  - `profile.delta_pct is not None and abs(profile.delta_pct) >= 0.20 - 5e-16`
 
-  Otherwise `False`. The `2.0 * rolling_std` 2-sigma comparison is the primary high-significance signal; the `20%` percentage-delta fallback applies when `rolling_std` is absent or zero.
+  Otherwise `False`. Both tests always apply, and either one is enough.
 
 Rule (precedence top-to-bottom; first match wins):
 
@@ -267,7 +311,7 @@ MEDIUM
 LOW
 ```
 
-`ConfidenceLevel` is a three-level enum because the upstream service's reachable in-object statuses for `get_risk_change_profile` are `OK`, `DEGRADED`, `MISSING_COMPARE`, and `MISSING_HISTORY` (per PRD-1.1-v2 §"Status model"). A four-level enum would create unused states. `ServiceError` outcomes (`UNSUPPORTED_MEASURE`, `MISSING_SNAPSHOT`, `MISSING_NODE`) propagate as errors and never produce a `QuantInterpretation`, so confidence does not need a "no answer" level.
+`ConfidenceLevel` is a three-level enum because a `RiskChangeProfile` can carry only `OK`, `DEGRADED`, `MISSING_COMPARE` or `MISSING_HISTORY`. The service cannot currently return `MISSING_HISTORY`, because the current observation exists. The rules still cover it so that they are complete. A four-level enum would create unused states. `ServiceError` outcomes (`UNSUPPORTED_MEASURE`, `MISSING_SNAPSHOT`, `MISSING_NODE`) propagate as errors and never produce a `QuantInterpretation`, so confidence does not need a "no answer" level.
 
 ### `ConfidenceLevel` inference rule (deterministic; precedence top-to-bottom; first match wins)
 
@@ -391,6 +435,89 @@ The orchestrator must pass `snapshot_id` explicitly (it is non-`None` in any PRD
 - **propagate `ServiceError` by reference** into its per-target result; it must not catch, re-wrap, or substitute the error.
 - **introduce no orchestrator-side inference rules** over `change_kind`, `significance`, `confidence`, `caveats`, or `investigation_hints`. These are walker-emitted classifications; the orchestrator may read them for routing decisions but must not redefine them.
 
+### Interpretation consistency at handoff
+
+A consumer must be able to prove that an interpretation agrees with the profile it carries, both when it is returned and after it is reloaded from JSON. The walker owns that check.
+
+**Method:** `QuantInterpretation.validate_for_handoff(self) -> None`
+
+It takes no arguments and is not a second walker entry point. It uses only the object itself: no fixture index, file, clock, service call, walker entry point or other walker.
+
+#### What it checks
+
+| Part of the interpretation | Check |
+| --- | --- |
+| `change_kind`, `significance`, `confidence` | Derived again from the nested `risk_change_profile` with the rules in "Classification vocabularies and inference rules", then compared for equality |
+| `caveats`, `investigation_hints` | Derived again in the same way. The complete tuples must be equal, including order. A missing, extra, repeated or reordered code is rejected. |
+| `walker_version` | Compared with the current `QUANT_WALKER_VERSION` |
+| Undeclared attributes | Rejected on the interpretation and on every model nested in it, including any added by an unchecked copy such as `model_copy(update=...)` |
+| `risk_change_profile` | Read as input. Its figures, status and reasons are neither recalculated nor confirmed. |
+
+- The method and `summarize_change` use one implementation of the rules. A second copy of a threshold, precedence or vocabulary mapping is not allowed.
+- The rules apply exactly as written above. The percentage tests use the recorded `delta_pct` and the `5e-16` tolerance in "Percentage cutoffs". The standard-deviation tests have no tolerance. The check never recomputes a delta.
+- Pydantic model equality ignores undeclared attributes, so comparing two models does not satisfy that row on its own.
+
+#### Result and failures
+
+- On success the method returns `None`. The consumer keeps the original object.
+- Every disagreement in the table raises `ValueError`. Pydantic's `ValidationError` is a subclass and satisfies this contract.
+- A failure is never returned as a `ServiceError`, status, caveat or lower confidence, and nothing is repaired, sorted or filled in.
+- A `ServiceError` outcome has no interpretation to check. The consumer keeps it unchanged and does not call the method.
+- Field values must have their declared types, as they do after normal construction or JSON validation. The exception for a wrongly typed value in an unchecked copy is not specified.
+
+Construction keeps its merged WI-4.2.4 behavior: it checks structure only, so an inconsistent interpretation can still be built. It must not pass this method.
+
+#### Live and saved use
+
+The method is the same for a live object and one reloaded with `QuantInterpretation.model_validate_json`. For a profile whose numbers are finite, every interpretation returned by `summarize_change` passes in both forms, and the reloaded object equals the original. JSON validation itself rejects an unknown field, an unknown enum value or a missing field that has no default, before this method can run.
+
+An interpretation saved under another `walker_version` is rejected, because these rules cannot confirm it. Replay it with the code of that version.
+
+#### Evidence, status and meaning
+
+- The nested profile is the evidence. Its `status`, ordered `status_reasons`, snapshot and versions stay on it unchanged and are not copied, summarized or replaced. Neither side adds an `EvidenceRef`.
+- `profile.status` decides which caveats, hints and confidence are valid. For example, a `DEGRADED` profile requires `PROFILE_DEGRADED`, `INVESTIGATE_DATA_COMPLETENESS` and `MEDIUM` confidence. A result without them is rejected.
+- A result cannot understate or overstate significance. `INVESTIGATE_LARGE_FIRST_ORDER` is present exactly when `significance` is `HIGH`.
+- No field can state a cause. `FIRST_ORDER_DRIVEN`, `SECOND_ORDER_DRIVEN` and `COMBINED` say whether the reported level moved, its dispersion is elevated or rising, or both. They do not name a market, position, model or data driver. Closed vocabularies, `extra="forbid"` and the undeclared-attribute check keep any other claim out. Text placed in the profile's own fields is covered by the module and orchestrator checks below.
+
+#### Who owns each check
+
+This table also applies to the Time Series Walker (PRD-4.3).
+
+| Question | Owner |
+| --- | --- |
+| Are the profile's numbers finite and its deltas, counts, status and ordered reasons consistent with the stored history? | Module: `validate_saved_profile_history` (WI-1.1.13) |
+| Do the facts, including the rolling statistics and both volatility classifications, equal what the pinned index produces? | Module: `validate_profile_history` (WI-1.1.13). It covers the volatility classifications only when it receives the `RiskChangeProfile`, not a `RiskSummary`. |
+| Can the stored targets come from one source pack? | Module: `validate_saved_profile_sources` (WI-1.1.13) |
+| Do the interpretation, caveats, hints and version agree with the nested profile? | Each walker: `validate_for_handoff()` |
+| Is the evidence for the requested scope, measure, date, snapshot and pinned versions? | Orchestrator (WI-5.1.6) |
+| Do both walkers and the target carry equal profiles? | Orchestrator (WI-5.1.6) |
+| Were `delta_abs`, `delta_pct` and `history_points_used` recorded with valid types in the raw JSON, before the risk model could fill in or convert them? | Orchestrator (WI-5.1.6) |
+| May the target be interpreted, and what happens next? | Orchestrator (WI-5.1.6) |
+
+- The walker method alone is not enough. A profile altered together with its interpretation passes it, for example `DEGRADED` changed to `OK` with the caveat removed. The module check finds that change against the stored history.
+- The version is compared twice for different reasons: here with the rules that perform the check, and in the orchestrator with the run's manifest.
+- The orchestrator calls the method and must not reimplement it. The walker does not call the module validators.
+
+#### What the check does not prove
+
+- **Authenticity:** that the profile came from the governed service, or that the object was not altered consistently. That needs the module checks and a replay with the original pinned pack.
+- **Cause:** why the figure moved, or whether the move is genuine, acceptable or explained.
+- **Correctness of the facts:** that the VaR or ES level, statistics or volatility classifications are right.
+- **Raw input:** that every key was present in stored JSON. An omitted `caveats` or `investigation_hints` key is read as empty. That is rejected when the profile requires a code and cannot be detected when it does not.
+
+#### Version and telemetry
+
+- `QUANT_WALKER_VERSION` stays `v2.0.0`. The method adds no field, vocabulary member or inference rule, and `main` has not yet returned an interpretation under that version.
+- The percentage decisions of 2026-12-25 do not change the version for the same reason: no released code applies the inference rules yet. Once WI-4.2.5 is on `main`, any change to a cutoff or to the tolerance requires a new version.
+- The method emits no event. "Exactly one event per invocation" continues to apply to `summarize_change` only, and the adoption matrix does not change because of it.
+
+#### Delivery and dependencies
+
+- WI-4.2.5 delivers the method and its tests. It depends only on WI-4.2.4, which merged in PR #193.
+- It does not need WI-1.1.12, WI-1.1.13 or the synthetic packs from WI-5.1.5. Its tests use test-local profiles or packs and the risk fixtures already on `main`, and must not import the WI-5.1.5 builder.
+- WI-5.1.6 consumes the method after WI-4.2.7, and needs WI-1.1.12 and WI-1.1.13 for the module checks above.
+
 ### Per-target synthesis pattern (binding for PRD-5.1-v2)
 
 PRD-5.1-v2 should extend the existing `TargetInvestigationResult` pattern (defined in PRD-5.1 v1) with an additional optional nested field that holds the Quant Walker output for the same target. The exact field name and the synthesis pattern are owned by PRD-5.1-v2; this PRD provides the typed shape it must accept:
@@ -489,6 +616,8 @@ The walker preserves all v1 replay and evidence guarantees. New v2 consideration
 - For any input where `get_risk_change_profile` returns a `ServiceError`, `summarize_change` returns the same `ServiceError` instance unchanged (identity-equal where the upstream returns a singleton; field-equal in all cases)
 - For each documented `ValueError` case, `summarize_change` raises the same `ValueError` (same message) the upstream service raises
 - `change_kind`, `significance`, `confidence`, `caveats`, `investigation_hints` are computed exactly per the inference rules in this PRD, for every reachable combination of upstream typed input fields covered by the existing `risk_analytics` fixtures
+- a move is material, or high, when either the standard-deviation test or the percentage test passes, including when `rolling_std` is positive
+- every row in the "Percentage cutoffs" tables gives the stated result, and `delta_pct` is returned unchanged
 
 ### Contract
 
@@ -499,17 +628,25 @@ The walker preserves all v1 replay and evidence guarantees. New v2 consideration
 - No new walker-public types beyond `QuantInterpretation` and the five enums; no parallel error envelope; no new status vocabulary
 - `QuantInterpretation` does not duplicate `snapshot_id`, `data_version`, `service_version`, or `generated_at` at the top level
 
+### Interpretation consistency at handoff
+
+- `QuantInterpretation.validate_for_handoff()` has the stated signature and returns `None` for every interpretation returned by `summarize_change` over a profile whose numbers are finite, directly and after a JSON round trip
+- each row of "What it checks" that can fail has a rejection test that raises `ValueError`
+- the method leaves the object unchanged, makes no service or walker entry-point call and emits no event
+- the thresholds, the percentage tolerance and the rules exist once in the package
+- construction behavior, `QUANT_WALKER_VERSION` and all `summarize_change` results are unchanged by the method
+
 ### Architecture
 
 - Quant logic remains in `src/modules/risk_analytics/`; the walker is interpretive-only over typed upstream output
 - Walker package location remains `src/walkers/quant/` per `src/walkers/README.md`
-- New file src/walkers/quant/contracts.py (or equivalent module per repo convention) hosts `QuantInterpretation` and the five enums; the existing `src/walkers/quant/walker.py` is updated in-place to import them and emit telemetry (contracts path is planned by WI-4.2.4, not yet on `main`)
+- `src/walkers/quant/contracts.py` hosts `QuantInterpretation` and the five enums; the existing `src/walkers/quant/walker.py` is updated in-place to import them and emit telemetry
 - No coupling to PRD-5.1 orchestrator code; no coupling to any other walker; no coupling to `agent_runtime`
 
 ### Test
 
 - Unit tests cover every documented inference-rule branch for `change_kind`, `significance`, `confidence`, `caveats`, and `investigation_hints` against the existing `risk_analytics` fixture surface
-- Tests cover at minimum: every reachable in-object `SummaryStatus` for `get_risk_change_profile` (`OK`, `DEGRADED`, `MISSING_COMPARE`, `MISSING_HISTORY`); both `INSUFFICIENT_HISTORY` enum values for volatility fields; `previous_value is None` and `previous_value == 0` paths; representative `ServiceError` propagation cases (`UNSUPPORTED_MEASURE`, `MISSING_SNAPSHOT`, `MISSING_NODE`)
+- Tests cover at minimum: `OK`, `DEGRADED` and `MISSING_COMPARE` profiles returned by the service, and a directly constructed `MISSING_HISTORY` profile; both `INSUFFICIENT_HISTORY` enum values for volatility fields; `previous_value is None` and `previous_value == 0` paths; representative `ServiceError` propagation cases (`UNSUPPORTED_MEASURE`, `MISSING_SNAPSHOT`, `MISSING_NODE`)
 - Replay-equality test: invoking `summarize_change` twice with identical inputs produces field-for-field equal `QuantInterpretation` objects (and identical `walker_version`)
 - Telemetry test: one `summarize_change` invocation emits exactly one `operation` event via `src.shared.telemetry`, the payload contains the documented minimum fields, and `change_kind` / `significance` / `confidence` are explicit `None` on `ServiceError` paths
 - Existing v1 parity tests (PRD-4.2 v1 §"Test intent") must be updated to assert that `summarize_change(...).risk_change_profile == get_risk_change_profile(...)` rather than `summarize_change(...) == get_risk_change_profile(...)`. This is the only contract migration required for downstream tests; downstream consumers other than these tests do not exist on `main`.
@@ -525,9 +662,25 @@ Tests must prove three things:
 
 **Pattern for inference-rule tests:** for each rule branch, construct (or load from fixtures) a `RiskChangeProfile` whose typed fields trigger that branch, invoke `summarize_change`, and assert the returned `QuantInterpretation` field equals the documented expected enum value. Use parametrized table-driven tests; prefer explicit per-rule rows over broad "smoke" tests so reviewers can trace each row back to a rule clause in this PRD.
 
+**Pattern for percentage tests:** use a `rolling_std` too large for the standard-deviation test to pass and a volatility regime other than `HIGH`. Cover every row in the "Percentage cutoffs" tables, with both signs for the boundary values. Also cover:
+
+- a move that passes only the standard-deviation test, at both levels
+- a null `delta_pct` from a zero prior, where the standard-deviation test still applies
+- `abs(delta_abs)` exactly at 1.0 and 2.0 times `rolling_std`, which passes, and the next lower binary64 value, which fails
+
 **Pattern for replay tests:** invoke `summarize_change` twice with identical arguments under a fixed fixture-index state; assert the two returned `QuantInterpretation` objects are field-for-field equal (Pydantic equality on frozen models is value-equality).
 
 **Pattern for telemetry tests:** install a stdlib `logging` handler on `src.shared.telemetry.LOGGER_NAME`, invoke `summarize_change`, assert exactly one `EVENT_NAME` (`"operation"`) record, inspect the structured payload for the documented minimum fields and value types.
+
+**Pattern for handoff tests:** build test-local `RiskChangeProfile` objects and use the risk fixtures already on `main`. Cover:
+
+- acceptance, live and reloaded, for `OK`, `DEGRADED` and `MISSING_COMPARE` profiles from the service, and for a directly constructed `MISSING_HISTORY` profile, which the service cannot currently return
+- rejection of a change to each of `change_kind`, `significance`, `confidence` and `walker_version`
+- rejection of a missing, extra, repeated and reordered code in `caveats` and in `investigation_hints`
+- rejection of an undeclared attribute, such as `cause`, added with `model_copy(update=...)` to the interpretation, to its profile and to the profile's `node_ref`
+- acceptance, live and reloaded, of the results in the "Percentage cutoffs" tables, and rejection when `significance` is changed to the level on the other side of the cutoff
+- a `DEGRADED` profile and its interpretation rewritten together as `OK`: this passes, and the test records the limit in "What the check does not prove"
+- no service call, walker entry-point call or `operation` event during the check
 
 ## Issue decomposition guidance
 
@@ -535,9 +688,11 @@ This PRD decomposes into a small ordered slice sequence. Each slice is a bounded
 
 1. **WI-4.2.3 — Quant Walker v2 implementation PRD** (this document; mirrors the WI-4.1.1 / WI-4.2.1 PRD-merge slice). Merges this PRD to `main` so downstream WIs can cite a stable contract.
 
-2. **WI-4.2.4 — Quant Walker v2 typed contracts.** Add src/walkers/quant/contracts.py (or equivalent module) defining `QuantInterpretation`, `ChangeKind`, `SignificanceLevel`, `ConfidenceLevel`, `QuantCaveatCode`, `InvestigationHint`, and the `QUANT_WALKER_VERSION` constant. Add typed-contract construction tests (frozen, `extra="forbid"`, enum membership). No behavior change to `summarize_change` in this slice; the walker still imports the new types but `summarize_change` continues to return `RiskChangeProfile | ServiceError` until WI-4.2.5. (This separation lets the typed contract review happen before the inference-rule review.) Planned path only until WI-4.2.4 merges.
+2. **WI-4.2.4 — Quant Walker v2 typed contracts.** Done (PR #193). Added `src/walkers/quant/contracts.py`, defining `QuantInterpretation`, `ChangeKind`, `SignificanceLevel`, `ConfidenceLevel`, `QuantCaveatCode`, `InvestigationHint`, and added the `QUANT_WALKER_VERSION` constant in `src/walkers/quant/walker.py`. Added typed-contract construction tests (frozen, `extra="forbid"`, enum membership). No behavior change to `summarize_change` in this slice; `summarize_change` continues to return `RiskChangeProfile | ServiceError` until WI-4.2.5. (This separation lets the typed contract review happen before the inference-rule review.)
 
 3. **WI-4.2.5 — Quant Walker v2 interpretive logic.** Update `src/walkers/quant/walker.py` to compute `QuantInterpretation` per the inference rules in this PRD; widen the return type annotation; update existing v1 parity tests to dereference `.risk_change_profile`. Add the full inference-rule test matrix per "Test intent". Telemetry is added in the next slice to keep this slice reviewable.
+
+   This slice also delivers `QuantInterpretation.validate_for_handoff()` and all its tests, per "Interpretation consistency at handoff". The no-event test must still pass in WI-4.2.6, once `summarize_change` emits.
 
 4. **WI-4.2.6 — Quant Walker v2 telemetry adoption.** Add the `emit_operation` call to `summarize_change` per "Telemetry requirements". Add telemetry tests. Update `docs/shared_infra/adoption_matrix.md` to reflect Quant Walker coverage in the `src/walkers/` row notes.
 
@@ -579,6 +734,7 @@ The following are **not** open questions because they are explicitly closed in t
 - All inference rules are deterministic, total (cover the full reachable input space), and use precedence-based "first match wins" semantics.
 - The `change_kind` rule and the `significance` rule share the `first_order_material` helper definition exactly; no duplicated threshold constants.
 - `confidence` is derived solely from upstream typed fields the Quant Walker can see; it does not invent `trust_state` or `assessment_status` access (those live on `IntegrityAssessment` and belong to the Data Controller Walker).
+- `validate_for_handoff()` shares one implementation of the rules with `summarize_change`, rejects undeclared attributes, and claims nothing listed under "What the check does not prove".
 - The walker emits exactly one `emit_operation` event per invocation, with `include_trace_context=False`, the documented minimum payload, and explicit `None` on conditional fields when the outcome is a `ServiceError`.
 - The `src/walkers/` adoption-matrix row in `docs/shared_infra/adoption_matrix.md` is updated to reflect Quant Walker coverage (notes column extension; status remains `adopted`).
 - `walker_version` is pinned at module level (`QUANT_WALKER_VERSION`) and bumped only for contract / vocabulary / inference-rule changes; the PR includes a note on the version chosen.
@@ -586,4 +742,4 @@ The following are **not** open questions because they are explicitly closed in t
 - The downstream consumer contract section is sufficient for the PRD-5.1-v2 author to specify Quant Walker routing without further negotiation with this PRD's author.
 - Hierarchy localization, multi-function delegation, batch invocation, and narrative output remain explicitly out of scope; the deferral rationale and v3 trigger are recorded.
 - Single entry point preserved: `summarize_change` over `get_risk_change_profile` — no `summarize_summary` / `summarize_delta` / `summarize_history` added in v2.
-- Backtick-wrapped repository paths in this PRD all exist on `main` as of WI-4.2.2 merge (PR #168) — `src/walkers/quant/`, `src/walkers/quant/walker.py`, `src/walkers/quant/__init__.py`, `src/walkers/data_controller/`, `src/walkers/README.md`, `src/modules/risk_analytics/`, `src/modules/risk_analytics/contracts/`, `src/modules/risk_analytics/fixtures/`, `src/shared/`, `src/shared/telemetry/`, all `docs/...` paths — consistent with reference-integrity and registry-alignment checks. The planned src/walkers/quant/contracts.py module (WI-4.2.4) is named in prose only where it does not yet exist on `main` (no backticks), matching PRD-4.2 v1 planned-component discipline.
+- Backtick-wrapped repository paths in this PRD all exist on `main` as of WI-4.2.4 merge (PR #193) — `src/walkers/quant/`, `src/walkers/quant/walker.py`, `src/walkers/quant/contracts.py`, `src/walkers/quant/__init__.py`, `src/walkers/data_controller/`, `src/walkers/README.md`, `src/modules/risk_analytics/`, `src/modules/risk_analytics/contracts/`, `src/modules/risk_analytics/fixtures/`, `src/shared/`, `src/shared/telemetry/`, all `docs/...` paths — consistent with reference-integrity and registry-alignment checks.
