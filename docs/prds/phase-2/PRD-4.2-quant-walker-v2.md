@@ -48,7 +48,7 @@ The v1 delegate boundary is now established and tested on `main` (WI-4.2.2). Per
 
 With **PRD-4.2-v2** merged, this document is the authoritative contract for Quant Walker v2 output. Downstream work depends on it as follows:
 
-1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Wiring and consumption were gated on `summarize_change` **returning the typed output on `main`**. It has done so since WI-4.2.5 (PR #225). No run consumes it yet: the v2 contracts and routing rules (WI-5.1.6) are built, but the live run (WI-5.1.7) and saved results (WI-5.1.8) are not.
+1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Wiring and consumption were gated on `summarize_change` **returning the typed output on `main`**. It has done so since WI-4.2.5 (PR #225). The live v2 run consumes it since WI-5.1.7 (PR #234), but is not exported from the package. Saved results (WI-5.1.8) are not built.
 2. **Governance / Reporting Walker v1 PRD** (post-MVP, near-term per DECISION-MVP-02 in the same dashboard) — deferred until **Time Series Walker v1** output types are contracted; Quant v2 is contracted here (PRD-4.2-v2).
 
 This PRD closes every Open Question from PRD-4.2 v1 that is required for Module 1 MVP, defines the typed downstream contract that PRD-5.1-v2 will reference verbatim, and provides issue decomposition guidance for the Issue Planner.
@@ -516,7 +516,7 @@ This table also applies to the Time Series Walker (PRD-4.3).
 
 - WI-4.2.5 delivers the method and its tests. It depends only on WI-4.2.4, which merged in PR #193.
 - It does not need WI-1.1.12, WI-1.1.13 or the synthetic packs from WI-5.1.5. Its tests use test-local profiles or packs and the risk fixtures already on `main`, and must not import the WI-5.1.5 builder.
-- The v2 run (WI-5.1.6 to WI-5.1.8) consumes the method after WI-4.2.7, and needs WI-1.1.12 and WI-1.1.13 for the module checks above.
+- The live v2 run (WI-5.1.7, PR #234) consumes the method. It uses WI-1.1.12 and WI-1.1.13 for the module checks above. The saved-result checks (WI-5.1.8) are not built.
 
 ### Per-target synthesis pattern (binding for PRD-5.1-v2)
 
