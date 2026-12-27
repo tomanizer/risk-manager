@@ -2,7 +2,7 @@
 
 ## Status
 
-**DONE** - Merged to `main` on 2026-12-27 as MERGE_SHA_232: the v2 types, run identity and routing rules, with their tests in [PR #232](https://github.com/tomanizer/risk-manager/pull/232). Before the merge, an independent agent review passed and CI passed. The agent review is model output, not human approval.
+**DONE** - Merged to `main` on 2026-12-27 as 9f70f7e: the v2 types, run identity and routing rules, with their tests in [PR #232](https://github.com/tomanizer/risk-manager/pull/232). Before the merge, an independent agent review passed and CI passed. The agent review is model output, not human approval.
 
 ## Blocker
 

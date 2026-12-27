@@ -6,7 +6,7 @@
 
 ## Blocker
 
-- None. WI-5.1.6 merged in PR #232 (MERGE_SHA_232) and WI-1.1.14 in PR #231 (MERGE_SHA_231).
+- None. WI-5.1.6 merged in PR #232 (9f70f7e) and WI-1.1.14 in PR #231 (c0db171).
 
 The other upstream contracts are on `main`. WI-5.1.6 lists them under "Verified upstream contracts".
 

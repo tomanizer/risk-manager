@@ -306,7 +306,7 @@ module_dashboards:
       - "2026-12-27: Repository owner approved the three-part split of WI-5.1.6. PM assigned WI-5.1.6 (contracts, identity and routing policy), WI-5.1.7 (live run) and WI-5.1.8 (saved results, replay and public export). None is built."
       - "2026-12-27: WI-MAINT-7A is done. PR #228 merged as df99832 and removed the retired Gemini review step from the review procedure. No Module 1 capability changed."
       - "2026-12-27: The split work items, written by a model, are planned but none is built. WI-5.1.6 is ready, WI-5.1.7 is blocked by WI-5.1.6 and WI-1.1.14, and WI-5.1.8 is blocked by WI-5.1.7 and by the repository owner's open question on saved runs. PRD-5.1-v2 now assigns each requirement to one of the three and records that question, which blocks WI-5.1.8 only."
-      - "2026-12-27: WI-1.1.14 is done. PR #231 merged as MERGE_SHA_231; an invalid container in a risk pack now raises ValueError. WI-5.1.6 is done. PR #232 merged as MERGE_SHA_232 and added the v2 contracts, run identity and routing policy, which no run uses yet. WI-5.1.7 is ready. WI-5.1.8 is blocked by WI-5.1.7 and by the repository owner's open question on saved runs."
+      - "2026-12-27: WI-1.1.14 is done. PR #231 merged as c0db171; an invalid container in a risk pack now raises ValueError. WI-5.1.6 is done. PR #232 merged as 9f70f7e and added the v2 contracts, run identity and routing policy, which no run uses yet. WI-5.1.7 is ready. WI-5.1.8 is blocked by WI-5.1.7 and by the repository owner's open question on saved runs."
 
 components:
   modules:

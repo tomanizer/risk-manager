@@ -2,7 +2,7 @@
 
 ## Status
 
-**DONE** - Merged to `main` on 2026-12-27 as MERGE_SHA_231: the risk index fix and its tests in [PR #231](https://github.com/tomanizer/risk-manager/pull/231). Before the merge, an independent agent review passed and CI passed. The agent review is model output, not human approval.
+**DONE** - Merged to `main` on 2026-12-27 as c0db171: the risk index fix and its tests in [PR #231](https://github.com/tomanizer/risk-manager/pull/231). Before the merge, an independent agent review passed and CI passed. The agent review is model output, not human approval.
 
 ## Blocker
 
