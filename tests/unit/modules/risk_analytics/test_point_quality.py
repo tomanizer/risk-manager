@@ -4,14 +4,15 @@ from __future__ import annotations
 
 import json
 from datetime import date, timedelta
-from math import inf, isfinite, nan
+from math import inf, isfinite, nan, nextafter
 from sys import float_info
+from unittest.mock import patch
 
 import pytest
 from jsonschema import Draft202012Validator
 from pydantic import ValidationError
 
-from src.modules.risk_analytics import get_risk_change_profile, get_risk_delta, get_risk_history, get_risk_summary
+from src.modules.risk_analytics import get_risk_change_profile, get_risk_delta, get_risk_history, get_risk_summary, validate_profile_history
 from src.modules.risk_analytics.contracts import (
     RiskChangeProfile,
     RiskDelta,
@@ -19,6 +20,7 @@ from src.modules.risk_analytics.contracts import (
     RiskHistorySeries,
     RiskSummary,
     SummaryStatus,
+    VolatilityChangeFlag,
     VolatilityRegime,
 )
 from src.modules.risk_analytics.fixtures import RiskSummaryFixturePack, resolve_default_fixture_path
@@ -126,6 +128,42 @@ def test_status_is_consistent_from_intake_to_profile(position, source):
             reason = ("COMPARE_POINT_DEGRADED:" if position == 1 else "CURRENT_POINT_DEGRADED:") + day
             assert reason in profile.status_reasons and reason in delta.status_reasons
     assert profile == get_risk_change_profile(*scope, anchor.as_of_date, **pins)
+    with patch("src.modules.risk_analytics.service.emit_operation") as emit:
+        validate_profile_history(summary, history, fixture_index=index)
+    emit.assert_not_called()
+
+
+@pytest.mark.parametrize("missing", [False, True])
+def test_history_must_contain_every_available_observation_with_its_original_identity(missing):
+    data = _pack()
+    if missing:
+        del data["snapshots"][1]
+    index = RiskSummaryFixturePack.model_validate(data).build_index()
+    anchor = index.pack.snapshots[-1]
+    row = anchor.rows[0]
+    scope = row.node_ref, row.measure_type
+    summary = get_risk_summary(*scope, anchor.as_of_date, fixture_index=index)
+    history = get_risk_history(*scope, index.pack.calendar[0], anchor.as_of_date, fixture_index=index)
+    validate_profile_history(summary, history, fixture_index=index)
+    first, *rest = history.points
+    for points in (
+        rest,
+        (first, first, *rest),
+        (first.model_copy(update={"snapshot_id": "foreign"}), *rest),
+        (first.model_copy(update={"value": first.value + 1}), *rest),
+        (first.model_copy(update={"status": SummaryStatus.DEGRADED}), *rest),
+    ):
+        with pytest.raises(ValueError, match="history"):
+            validate_profile_history(summary, history.model_copy(update={"points": tuple(points)}), fixture_index=index)
+    for changes in (
+        {"snapshot_id": "foreign"},
+        {"service_version": "other"},
+        {"history_points_used": 99},
+        {"compare_to_date": None},
+        {"rolling_mean": 0},
+    ):
+        with pytest.raises(ValueError, match="summary"):
+            validate_profile_history(summary.model_copy(update=changes), history, fixture_index=index)
 
 
 @pytest.mark.parametrize("operation", [get_risk_summary, get_risk_delta, get_risk_change_profile])
@@ -375,3 +413,185 @@ def test_overflowing_volatility_ratio_keeps_the_existing_bands():
     assert all(isfinite(value) for value in populated)
     assert profile.status is SummaryStatus.OK
     assert profile.volatility_regime is VolatilityRegime.HIGH
+
+
+LIVE_DEFECTS = ["clean", "degraded-row", "degraded-snapshot", "missing-row", "missing-snapshot"]
+
+
+def _live_index(count=65, defect="clean", at=-2, values=None):
+    """Dated observations with at most one defect, by default on the comparison date."""
+    values = values or [100.0 + 7 * day % 11 for day in range(count)]
+    data = _index_of(values).pack.model_dump(mode="json")
+    affected = data["snapshots"][at]
+    if defect == "degraded-row":
+        affected["rows"][0]["status"] = "DEGRADED"
+    elif defect == "degraded-snapshot":
+        affected["is_degraded"] = True
+    elif defect == "missing-row":
+        affected["rows"] = []
+    elif defect == "missing-snapshot":
+        del data["snapshots"][at]
+    return RiskSummaryFixturePack.model_validate(data).build_index()
+
+
+def _live_pair(index, operation=get_risk_change_profile, anchor=-1, **options):
+    """One result and the default history that belongs to it."""
+    calendar = index.pack.calendar
+    end = calendar.index(calendar[anchor])
+    row = index.pack.snapshots[-1].rows[0]
+    scope = row.node_ref, row.measure_type
+    history = get_risk_history(*scope, calendar[max(0, end - 59)], calendar[end], fixture_index=index)
+    return operation(*scope, calendar[end], fixture_index=index, **options), history
+
+
+@pytest.mark.parametrize("operation", [get_risk_summary, get_risk_change_profile])
+@pytest.mark.parametrize("defect", LIVE_DEFECTS)
+@pytest.mark.parametrize("anchor", [0, 3, 59, 64])
+def test_live_check_accepts_every_default_result(operation, defect, anchor):
+    # The anchor observation must exist, so gaps fall just before it, or after the first date.
+    at = max(1, anchor - 1) if "missing" in defect else anchor
+    index = _live_index(defect=defect, at=at)
+    result, history = _live_pair(index, operation, anchor)
+    before = result.model_dump(), history.model_dump()
+    service = "src.modules.risk_analytics.service."
+    with (
+        patch(service + "emit_operation") as emit,
+        patch(service + "get_risk_summary") as summary_call,
+        patch(service + "get_risk_history") as history_call,
+        patch(service + "get_risk_change_profile") as profile_call,
+        patch(service + "get_risk_delta") as delta_call,
+    ):
+        assert validate_profile_history(result, history, fixture_index=index) is None
+        reloaded = type(result).model_validate_json(result.model_dump_json()), RiskHistorySeries.model_validate_json(history.model_dump_json())
+        assert validate_profile_history(*reloaded, fixture_index=index) is None
+    for call in (emit, summary_call, history_call, profile_call, delta_call):
+        call.assert_not_called()
+    assert (result.model_dump(), history.model_dump()) == before
+
+
+def test_live_check_accepts_a_summary_whose_short_window_deviation_overflows():
+    # Only a profile needs the short window, so a returned summary stays valid.
+    index = _index_of([0.0] * 50 + [-float_info.max] * 5 + [float_info.max] * 5)
+    summary, history = _live_pair(index, get_risk_summary)
+    validate_profile_history(summary, history, fixture_index=index)
+
+
+def test_live_check_treats_signed_zeros_as_equal():
+    index = _live_index(values=[0.0] * 6)
+    profile, history = _live_pair(index)
+    zeros = ("current_value", "previous_value", "delta_abs", "rolling_mean", "rolling_std", "rolling_min", "rolling_max")
+    negative = profile.model_copy(update=dict.fromkeys(zeros, -0.0))
+    points = tuple(point.model_copy(update={"value": -0.0}) for point in history.points)
+    validate_profile_history(negative, history.model_copy(update={"points": points}), fixture_index=index)
+
+
+@pytest.mark.parametrize("operation", [get_risk_summary, get_risk_change_profile])
+def test_live_check_covers_the_default_request_only(operation):
+    clean = _live_index()
+    other_day, history = _live_pair(clean, operation, compare_to_date=clean.pack.calendar[-3])
+    with pytest.raises(ValueError, match="summary"):
+        validate_profile_history(other_day, history, fixture_index=clean)
+    gap = _live_index(defect="missing-row", at=-5)
+    strict, history = _live_pair(gap, operation, require_complete=True)
+    with pytest.raises(ValueError, match="summary"):
+        validate_profile_history(strict, history, fixture_index=gap)
+    summary, _ = _live_pair(gap, operation)
+    strict_history = get_risk_history(
+        history.node_ref, history.measure_type, history.start_date, history.end_date, require_complete=True, fixture_index=gap
+    )
+    with pytest.raises(ValueError, match="history"):
+        validate_profile_history(summary, strict_history, fixture_index=gap)
+
+
+def test_live_check_requires_a_pinned_target():
+    index = _live_index()
+    profile, history = _live_pair(index)
+    other_scope = profile.node_ref.model_copy(update={"node_id": "UNKNOWN"})
+    for change in (
+        {"snapshot_id": "foreign"},
+        {"snapshot_id": index.pack.snapshots[-2].snapshot_id},
+        {"as_of_date": index.pack.calendar[-2]},
+        {"node_ref": other_scope},
+        {"measure_type": "ES_97_5"},
+    ):
+        altered = profile.model_copy(update=change)
+        if "measure_type" in change:
+            altered = type(profile).model_validate({**profile.model_dump(), **change})
+        with pytest.raises(ValueError, match="pinned target"):
+            validate_profile_history(altered, history, fixture_index=index)
+
+
+NUMERIC_FIELDS = ("current_value", "previous_value", "delta_abs", "delta_pct", "rolling_mean", "rolling_std", "rolling_min", "rolling_max")
+OTHER_SUMMARY_CHANGES = {
+    "node_level": "BOOK",
+    "hierarchy_scope": "LEGAL_ENTITY",
+    "legal_entity_id": "LE-OTHER",
+    "compare_to_date": date(2026, 1, 2),
+    "history_points_used": 59,
+    "status": SummaryStatus.DEGRADED,
+    "status_reasons": ("MISSING_HISTORY_DATES:2026-01-02",),
+    "data_version": "other",
+    "service_version": "other",
+    "generated_at": None,
+}
+
+
+@pytest.mark.parametrize("operation", [get_risk_summary, get_risk_change_profile])
+@pytest.mark.parametrize("field", [*NUMERIC_FIELDS, *OTHER_SUMMARY_CHANGES])
+def test_live_check_compares_every_summary_field(operation, field):
+    index = _live_index()
+    result, history = _live_pair(index, operation)
+    original = getattr(result, field)
+    # The next representable number shows that no tolerance applies.
+    altered = nextafter(original, inf) if field in NUMERIC_FIELDS else OTHER_SUMMARY_CHANGES[field]
+    for value in (altered, None):
+        if value == original:
+            continue
+        with pytest.raises(ValueError, match="summary"):
+            validate_profile_history(result.model_copy(update={field: value}), history, fixture_index=index)
+
+
+def test_live_field_cases_cover_the_whole_summary():
+    pinned_target = {"node_ref", "measure_type", "as_of_date", "snapshot_id"}
+    assert set(RiskSummary.model_fields) == {*NUMERIC_FIELDS, *OTHER_SUMMARY_CHANGES, *pinned_target}
+
+
+@pytest.mark.parametrize("count", [3, 60], ids=["insufficient", "classified"])
+@pytest.mark.parametrize(("field", "values"), [("volatility_regime", VolatilityRegime), ("volatility_change_flag", VolatilityChangeFlag)])
+def test_live_check_compares_both_volatility_classifications(count, field, values):
+    index = _live_index()
+    profile, history = _live_pair(index, anchor=count - 1)
+    original = getattr(profile, field)
+    assert (original == "INSUFFICIENT_HISTORY") == (count == 3)
+    validate_profile_history(profile, history, fixture_index=index)
+    for other in set(values) - {original}:
+        with pytest.raises(ValueError, match="volatility"):
+            validate_profile_history(profile.model_copy(update={field: other}), history, fixture_index=index)
+
+
+def test_live_check_compares_every_history_field():
+    index = _live_index(defect="missing-row", at=-5)
+    profile, history = _live_pair(index)
+    first, second, *rest = history.points
+    gap = index.pack.snapshots[-5]
+    invented = first.model_copy(update={"date": gap.as_of_date, "snapshot_id": gap.snapshot_id})
+    renamed = history.node_ref.model_copy(update={"node_name": "Renamed"})
+    es = type(history.measure_type)("ES_97_5")
+    changes = [
+        {"points": (second, first, *rest)},
+        {"points": (*history.points[:-4], invented, *history.points[-4:])},
+        {"points": (first.model_copy(update={"value": nextafter(first.value, inf)}), second, *rest)},
+        {"points": (first.model_copy(update={"node_ref": renamed}), second, *rest)},
+        {"points": (first.model_copy(update={"measure_type": es}), second, *rest)},
+        {"start_date": index.pack.calendar[0]},
+        {"end_date": index.pack.calendar[-2]},
+        {"node_ref": renamed},
+        {"measure_type": es},
+        {"status": SummaryStatus.OK},
+        {"status_reasons": ()},
+        {"service_version": "other"},
+    ]
+    assert {field for change in changes for field in change} == set(RiskHistorySeries.model_fields)
+    for change in changes:
+        with pytest.raises(ValueError, match="history"):
+            validate_profile_history(profile, history.model_copy(update=change), fixture_index=index)
