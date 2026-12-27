@@ -29,7 +29,8 @@ Remove the Gemini code-review step from the repository's review procedure. The d
 ## Scope
 
 - Replace the draft-stage Gemini gate in `skills/babysit/SKILL.md`: a draft PR is marked ready when CI passes and the independent review agent has reported PASS.
-- After ready, wait at most 15 minutes for the external review bots that respond (Copilot and Codex). If none responds, report that and leave the merge decision to the human.
+- After ready, wait at most 15 minutes for external review bots. Codex responded on every PR in #210-#227. Copilot did not appear on any of them; it is still checked because it reviewed earlier PRs (last on #209). If no bot responds, report that and leave the merge decision to the human.
+- Require a valid independent PASS for the current head in every PR state; a source or test change after the PASS needs a new verdict.
 - Describe the Codex review shapes observed on PRs #210-#227.
 - Regenerate the skill mirrors, the skill READMEs, and the generated skills section in `AGENTS.md`.
 - Replace "Gemini and Copilot" review wording in the instruction, guide, prompt, and presentation files with wording that does not depend on one bot.
@@ -39,7 +40,8 @@ Remove the Gemini code-review step from the repository's review procedure. The d
 - Gemini API provider settings in `agent_runtime/config`, `.env.example`, and their tests (a different product)
 - Historical records: completed work items and past audit reports
 - The drift scanner and its workflow
-- Deleting `GEMINI.md` or `.gemini/styleguide.md`
+- Editing or deleting `GEMINI.md` or `.gemini/styleguide.md`. Both stay unchanged. They are out of date, because they still describe Gemini as a reviewer, and they await an owner decision.
+- Runtime-managed mode. In `agent_runtime/orchestrator/transitions.py` (lines 366-381), a draft PR with unresolved review threads goes to `RUN_REVIEW`, and every other draft goes to `WAIT_FOR_REVIEWS` for external feedback, whatever its CI state. A completed review PASS does not change that. The runtime therefore does not follow the new draft gate and needs its own work item.
 
 ## Dependencies
 
@@ -61,8 +63,9 @@ None.
 
 ## Acceptance criteria
 
-- No review procedure step waits for or names Gemini as a reviewer.
+- No review procedure step in the target area waits for or names Gemini as a reviewer. `GEMINI.md` and `.gemini/styleguide.md` still do, pending the owner decision.
 - A draft PR is promoted only after CI passes and an independent review agent PASS.
+- A PR in any state is reported as lacking a valid PASS when none covers the current head.
 - The wait for external bots is bounded at 15 minutes and a missing bot review is reported, not treated as a pass or a permanent block.
 - Every bot comment that arrives is still triaged.
 - Babysit still does not merge unless the user asks, and still makes small fixes only.
