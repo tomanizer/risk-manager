@@ -41,7 +41,7 @@ Impact: none in this slice. It emits no event. WI-5.1.7 adds the `daily_run_v2` 
 
 ## Purpose
 
-Define the v2 result types, the run ID and one set of routing rules, so that the live run and the saved-result checks share them. A target result that contradicts the evidence it carries cannot be built.
+Define the v2 result types, the run ID and one set of routing rules, so that the live run and the saved-result checks share them. A target result cannot be built if its outcome, routing or walker results contradict the evidence it carries. "Out of scope" lists the checks that need the whole run.
 
 ## Scope
 
@@ -49,12 +49,13 @@ New module replay_v2.py:
 
 - `RiskUnit`, `PackPin`, `ReplayManifest` and the orchestrator version `2.0.0`
 - canonical JSON, the pack digest, `pin_inputs` and `derive_run_id`, per "Run identity"
-- walker versions taken from the exported `QUANT_WALKER_VERSION` and `WALKER_VERSION`
+- walker versions taken by `pin_inputs` from the exported `QUANT_WALKER_VERSION` and `WALKER_VERSION`
+- a `ReplayManifest` type that accepts any nonblank walker version. It does not compare one with the current constants.
 
 New module policy_v2.py:
 
 - the closed enums `TargetOutcome`, `RiskQuality`, `DriverStatus` and `NextAction`
-- pure functions for risk quality, walker eligibility, final handoff, follow-up action, terminal status, `degraded` and `generated_at`
+- pure functions for risk quality, walker eligibility, final handoff, driver status, follow-up action, terminal status, `partial`, `degraded` and `generated_at`. `partial` takes the target outcomes and is applied to a run by WI-5.1.7 and WI-5.1.8. These are the only implementation of each rule.
 
 New module contracts_v2.py:
 
@@ -70,13 +71,14 @@ Reuse v1's `ReadinessState`, `HandoffStatus`, `TerminalRunStatus`, `TargetHandof
 - `start_daily_run_v2`, any retrieval or walker entry-point call, request checks and telemetry (WI-5.1.7)
 - Run-level checks on `DailyRunResultV2`, the check for recorded profile fields, repeated scopes and saved-result reload (WI-5.1.8)
 - Deriving a target's recorded quality again from its profile, history and dates. That needs `profile_dates`, which only the run holds (WI-5.1.8).
+- Checking that a target's evidence has the requested scope, measure, date and snapshot, and the pack and walker versions in the manifest. `TargetResultV2` does not check these. The request and manifest are held by the run (WI-5.1.8).
 - Fixing the stored orchestrator version at `2.0.0` on reload, candidate difference 2 (WI-5.1.8)
 - Any change to the package `__init__.py` or its exports
 - Any change to v1 results, run IDs, operation names, gate precedence or events
 - `validated_daily_json()` and all attribution code
 - New calculations, trust rules or walker classifications
 
-Until WI-5.1.8 merges, `DailyRunResultV2` does not reject run-level contradictions. Say so in its docstring.
+Until WI-5.1.8 merges, `DailyRunResultV2` does not reject run-level contradictions, and neither v2 result type checks the scope, measure, date, snapshot or versions of target evidence. WI-5.1.7 checks the live service results as it retrieves them. Say so in both docstrings.
 
 ## Dependencies
 
@@ -98,7 +100,7 @@ Checked at df99832 by reading the code, running the existing suites and calling 
 
 | Contract | Code on `main` | Meets the PRD's need |
 | --- | --- | --- |
-| Validated risk observations and index construction | `FixtureRow`, `FixtureSnapshot`, `RiskSummaryFixturePack` and `FixtureIndex` in `src/modules/risk_analytics/fixtures/loader.py` | Yes for this slice. WI-5.1.7 records one point on the exception type. |
+| Validated risk observations and index construction | `FixtureRow`, `FixtureSnapshot`, `RiskSummaryFixturePack` and `FixtureIndex` in `src/modules/risk_analytics/fixtures/loader.py` | Yes for this slice. An invalid pack is always rejected, but two faults raise `TypeError` where the contract requires `ValueError`. WI-1.1.14 fixes that before WI-5.1.7. |
 | Validated control input | `ControlsIntegrityFixturePack` and `ControlsIntegrityFixtureIndex` in `src/modules/controls_integrity/fixtures/loader.py` | Yes |
 | `validate_assessment`, with and without an index | `src/modules/controls_integrity/service.py` | Yes |
 | `PROFILE_WINDOW_DAYS`, `get_profile_dates`, `validate_profile_history`, `validate_saved_profile_history`, `validate_saved_profile_sources` | `src/modules/risk_analytics/service.py`, exported from the package | Yes |
@@ -133,7 +135,8 @@ Changes needed:
 1. **Difference 1, model field.** The candidate accepts any nonblank `supersedes_run_id`. Accept only null or `drun_` followed by exactly 64 lowercase hex digits, matching the whole string.
 2. **Leave out later-slice code.** Omit `require_recorded_profile_fields`, `_scope_evidence`, `validate_scope`, `_validate_readiness` and `_validate_completion`. They belong to WI-5.1.8.
 3. **Leave out `validated_daily_json()`.** It is in the candidate's `contracts_v2`.
-4. **Write new unit tests.** The candidate tests most of these rules only through the live run.
+4. **Add two rule functions.** The candidate works out `driver_status` and `partial` inline, in more than one place. Move each into `policy_v2`.
+5. **Write new unit tests.** The candidate tests most of these rules only through the live run.
 
 ## PRD allocation
 
@@ -174,12 +177,13 @@ Requirements outside those two lists: the result fields, routing rules and "Run 
 - `supersedes_run_id` accepts null and a complete run ID, and rejects everything else, including a run ID followed by a newline.
 - `derive_run_id` hashes exactly the keys in "Run identity". `pin_inputs` covers the complete packs and always records both walker versions and orchestrator version `2.0.0`.
 - Changing the content, `data_version`, `service_version` or calendar of either pack, or any manifest version, gives a different run ID under the same snapshot ID.
-- The new modules call no service retrieval or walker entry point, read no file or clock and emit no event.
+- The new modules make no retrieval call and no walker entry-point call, read no file or clock and emit no event. `validate_assessment` and `validate_for_handoff()` are allowed.
+- `ReplayManifest` accepts any nonblank walker version, including one that differs from the current constant.
 - `__all__` in `src/orchestrators/daily_risk_investigation/__init__.py` is unchanged, and the existing v1 source and tests are unchanged and pass.
 
 ## Test intent
 
-Unit tests only. Tests may build evidence with the merged services, walkers and `scripts/daily_var_fixtures.py`. The new modules may not call them.
+Unit tests only. Tests may build evidence with the merged services, walkers and `scripts/daily_var_fixtures.py`. The new modules may not retrieve data, call a walker entry point or import the fixture script. They may call `validate_assessment` and `validate_for_handoff()`.
 
 test_policy_v2.py:
 
@@ -190,6 +194,8 @@ test_policy_v2.py:
 - `test_follow_up_action_first_matching_row`: includes `HIGH`, `MODERATE` and `LOW` significance, and a trust hold combined with a service failure
 - `test_held_target_never_requests_attribution`: every hold with every quality and significance
 - `test_terminal_status_first_matching_row`: includes all excluded, and failed with no target assessed
+- `test_driver_status_needs_both_interpretations`: both, each alone and neither
+- `test_partial_needs_some_but_not_all_assessed`: none, some and all assessed, with failed, excluded and skipped targets
 - `test_degraded_flag_ignores_unselected_targets`
 - `test_generated_at_uses_latest_assessment_or_fixed_time`
 - `test_v2_enums_are_closed`
@@ -217,6 +223,7 @@ test_replay_v2.py:
 - `test_canonical_json_rejects_non_finite_numbers_and_keeps_non_ascii`
 - `test_manifest_records_versions_from_the_walker_exports`
 - `test_manifest_rejects_blank_versions_and_bad_digests`
+- `test_manifest_accepts_another_nonblank_walker_version`
 - `test_run_id_matches_an_independent_calculation`: built in the test from primitive JSON
 - `test_run_id_changes_with_each_request_field`: includes target order, repeats, display name, unit and correction link
 - `test_run_id_changes_with_pack_content_versions_and_calendar`
