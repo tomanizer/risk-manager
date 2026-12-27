@@ -98,14 +98,14 @@ gh api graphql -f query='query($owner:String!, $repo:String!, $pr:Int!) { reposi
 
 Use the bot identities and shapes already observed in this repository. REST logins carry a `[bot]` suffix; GraphQL logins do not.
 
-**Copilot**
+#### Copilot
 
 - **Review via REST:** `reviews[].user.login == "copilot-pull-request-reviewer[bot]"` with a body starting `## Pull request overview`
 - **Inline thread via GraphQL:** `reviewThreads.nodes[].comments.nodes[].author.login == "copilot-pull-request-reviewer"` with focused file-level comments and occasional ```suggestion``` blocks
 - **Inline comment via REST:** `pulls/{pr_number}/comments[].user.login == "Copilot"`
 - **Pending request:** `requested_reviewers.users[].login` includes `Copilot`; this means triggered, not completed
 
-**Codex**
+#### Codex
 
 - **Summary via REST:** one issue comment with `issues/{pr_number}/comments[].user.login == "chatgpt-codex-connector[bot]"`, titled `Codex Review Summary`. Codex edits this comment in place, so re-read its body on every poll instead of waiting for a new comment.
 - **State marker:** the body contains `<!-- codex-review-state:v1 {...} -->`. Read `code_review.status` (`running`, then `completed`), `code_review.commit_sha`, `code_review.has_any_findings`, and `code_review.has_unresolved_findings`. The finding fields are `null` while the review runs.
