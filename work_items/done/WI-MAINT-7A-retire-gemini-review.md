@@ -2,7 +2,7 @@
 
 ## Status
 
-**DONE** - Merged to `main` on 2026-12-27 as df99832: [PR #228](https://github.com/tomanizer/risk-manager/pull/228). CI passed before the merge. The PR records that an independent agent review passed. The Codex review of the final commit, a merge of `main`, had no findings and completed about 40 seconds after the merge. Agent and Codex reviews are model output, not human approval.
+**DONE** - Merged to `main` on 2026-12-27 as df99832: [PR #228](https://github.com/tomanizer/risk-manager/pull/228). CI passed before the merge. An independent agent review passed at 6bf93cc. After it, 58cabcb changed two labels in the babysit skill and its mirrors to headings, and the final commit 26786d9 merged `main`. Both had CI and Codex checks but no separate agent review, which the new procedure asks for on the final commit. The Codex review of the final commit, a merge of `main`, had no findings and completed about 40 seconds after the merge. Agent and Codex reviews are model output, not human approval.
 
 ## Blocker
 
