@@ -2,9 +2,19 @@
 
 ## Status
 
-**IN PROGRESS** - Slice B of the v2 daily run: the live run. The repository owner approved the split on 2026-12-27. WI-5.1.6 and WI-1.1.14 are done.
+**DONE** - Merged to `main` on 2026-12-27 as bc04e53: `start_daily_run_v2` and its tests in [PR #234](https://github.com/tomanizer/risk-manager/pull/234). Before the merge, an independent agent review passed at 71f46f0 with no required changes, CI passed, and a Codex review of 71f46f0 had no findings. Copilot did not respond within 15 minutes. Agent and Codex reviews are model output, not human approval.
+
+The v2 run works but is not exported from the package. The checks on saved results are not built. WI-5.1.8 owns both.
 
 ## Blocker
+
+- None. Work complete.
+
+## Record before the merge
+
+Kept as written at the time.
+
+**IN PROGRESS** - Slice B of the v2 daily run: the live run. The repository owner approved the split on 2026-12-27. WI-5.1.6 and WI-1.1.14 are done.
 
 - None. WI-5.1.6 merged in PR #232 (9f70f7e) and WI-1.1.14 in PR #231 (c0db171).
 

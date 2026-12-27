@@ -739,7 +739,7 @@ The method does not prove:
 
 - WI-4.3.3 delivers the method, the finite-score rule and their tests. It depends only on WI-4.3.2.
 - It does not need WI-1.1.12, WI-1.1.13 or the synthetic packs from WI-5.1.5. Its tests use test-local profiles or packs and the risk fixtures already on `main`, and must not import the WI-5.1.5 builder.
-- The v2 run (WI-5.1.6 to WI-5.1.8) consumes the method after WI-4.3.4, and needs WI-1.1.12 and WI-1.1.13 for the module checks.
+- The live v2 run (WI-5.1.7, PR #234) consumes the method. It uses WI-1.1.12 and WI-1.1.13 for the module checks. The saved-result checks (WI-5.1.8) are not built.
 
 ### What PRD-5.1-v2 must not assume
 
