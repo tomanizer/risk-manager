@@ -2,14 +2,11 @@
 
 ## Status
 
-**BLOCKED** - Slice B of the v2 daily run: the live run. The repository owner approved the split on 2026-12-27. This item starts after WI-5.1.6 and WI-1.1.14 merge.
+**READY** - Slice B of the v2 daily run: the live run. The repository owner approved the split on 2026-12-27. WI-5.1.6 and WI-1.1.14 are done.
 
 ## Blocker
 
-| Blocker | Owner | What clears it |
-| --- | --- | --- |
-| The v2 types, run identity and routing rules are not on `main` | WI-5.1.6 | WI-5.1.6 merges |
-| Building a risk index raises `TypeError` for two kinds of invalid pack, where PRD-1.1-v2 requires `ValueError` | WI-1.1.14 | WI-1.1.14 merges |
+- None. WI-5.1.6 merged in PR #232 (9f70f7e) and WI-1.1.14 in PR #231 (c0db171).
 
 The other upstream contracts are on `main`. WI-5.1.6 lists them under "Verified upstream contracts".
 
@@ -45,12 +42,45 @@ New module v2.py, using the types and rules from WI-5.1.6:
 1. **Request checks** before any lookup, including a full match on `supersedes_run_id` (candidate difference 1, at entry).
 2. **Pinned inputs:** build both indexes once from the complete packs, and use those indexes for every call. Pass each validated `index.pack` to `pin_inputs`, never the pack as supplied. Reject a snapshot ID that either pack holds for another date.
 3. **Readiness and selection,** with the v1 reason codes.
-4. **Control gate** for each selected target, checked with `validate_assessment` and the pinned controls index.
+4. **Control gate** for each selected target. Check a returned assessment in the order given in "Assessment checks", then apply the v1 gate.
 5. **Facts and provisional quality,** with `validate_profile_history` on the summary and history before either analytical walker runs.
 6. **Interpretation** of eligible targets only, with `validate_for_handoff()` on each returned result.
 7. **Final profile checks** for every selected target, including on holds: shared fields equal the summary, then `validate_profile_history` on the profile (candidate difference 4).
 8. **Recorded quality, handoff, driver status, action and completion,** including `partial`, from the WI-5.1.6 functions.
 9. **Telemetry:** one `daily_run_v2` event for each returned result, with all three versions (candidate difference 5).
+
+## Assessment checks
+
+Apply these to every returned `IntegrityAssessment`, before the v1 gate and before either analytical walker. Each failure raises `ValueError`.
+
+1. **It is valid against its own model,** at every level, without coercion. PRD-2.1 makes this the caller's duty: `validate_assessment` needs "a contract-valid `IntegrityAssessment`" and "does not repeat the model's field validation". Nothing may change under validation.
+2. **It is for the requested target:** scope, measure, date and snapshot. PRD-5.1-v2 requires this under "Control gate".
+3. **It passes `validate_assessment`** with the pinned controls index.
+
+No single sentence in the PRDs gives the exception for check 1. `ValueError` is derived from two rules: PRD-2.1 makes the caller supply a contract-valid assessment, and PRD-5.1-v2 raises `ValueError` for invalid requests, malformed packs and contradictory evidence.
+
+Why the first two are needed, as reproduced on the merged WI-5.1.6 and WI-1.1.14 code:
+
+| Returned assessment | Without the check |
+| --- | --- |
+| `model_copy(update={"trust_state": "TRUSTED"})`, and the same for `assessment_status` | Passes `validate_assessment`, because the text equals the enum member. The v1 gate then raises `AttributeError`. |
+| A plain string as the `check_state` of a nested check | Passes `validate_assessment` and the v1 gate |
+| Null `node_level`, `hierarchy_scope` or `legal_entity_id`, alone or together | Passes `validate_assessment` and the v1 gate. The model fills these fields in, so strict validation of a dump also passes unless the copies are compared. |
+| A plain string as `measure_type` or `as_of_date`, or a dict as `node_ref` | `validate_assessment` raises `AttributeError` or `TypeError` |
+| A genuine assessment of another target in the same packs | Passes `validate_assessment` and the v1 gate |
+
+Three traps for check 1:
+
+- `model_validate(vars(assessment), strict=True)` misses the nested case, because it does not check nested model instances again. Dump the assessment with `warnings="error"` and validate the dump strictly, as the index loaders do for packs.
+- Strict validation alone misses the null fields above. Require the validated copy to equal the original, as the index loaders also do.
+- Dumping a set or frozenset of checks raises `TypeError`. Convert that one error to `ValueError`, around the dump only.
+
+Pass on the assessment as returned, not the revalidated copy. Do not change v1, `validate_assessment` or the WI-5.1.6 models.
+
+Check 1 applies to the assessment only. No extra type check is required for other evidence, because the PRDs leave the exception for wrongly typed input unspecified:
+
+- summary, history and profile: PRD-1.1-v2, in the rules common to the four profile functions
+- walker results: PRD-4.2-v2 and PRD-4.3
 
 ## Out of scope
 
@@ -95,7 +125,41 @@ Changes needed:
 4. **Imports.** The candidate tests import v2 from the package. Import from the submodules instead.
 5. **Error text.** One candidate test expects the walkers to say "contradicts its profile". The merged walkers say "does not follow from its profile". Change the test, not the walkers.
 6. **Inline rules.** The candidate works out `driver_status` and `partial` in `v2.py`. Call the WI-5.1.6 functions instead.
-7. **Missing cases.** The candidate has no test for a control snapshot missing from a ready run, a degraded assessment that still proceeds, a run on the first calendar date, a missing prior alongside other gaps, or a walker error in one of several targets.
+7. **Policy calls.** The candidate's calls to `follow_up` and `terminal_status` do not fit the merged functions. See "Merged signatures".
+8. **Assessment checks.** The candidate calls `validate_assessment` before it compares the target, and never checks the assessment against its model. Follow "Assessment checks".
+9. **Missing cases.** The candidate has no test for a control snapshot missing from a ready run, a degraded assessment that still proceeds, a run on the first calendar date, a missing prior alongside other gaps, or a walker error in one of several targets.
+
+## Merged signatures
+
+Use these, not the candidate's calls. From `src/orchestrators/daily_risk_investigation/policy_v2.py`:
+
+```python
+comparison_quality(summary: RiskSummary, history: RiskHistorySeries, dates: tuple[date, ...]) -> RiskQuality
+allow_analysis(control: HandoffStatus, quality: RiskQuality) -> bool
+final_handoff(control: HandoffStatus, quality: RiskQuality, failed: bool, quant: QuantInterpretation | None, series: TimeSeriesAssessment | None) -> HandoffStatus
+driver_status(quant: QuantInterpretation | None, series: TimeSeriesAssessment | None) -> DriverStatus
+follow_up(outcome: TargetOutcome, control: HandoffStatus | None, quality: RiskQuality, quant: QuantInterpretation | None) -> NextAction
+terminal_status(readiness: ReadinessState, targets: tuple[TargetResultV2, ...]) -> TerminalRunStatus
+is_partial(outcomes: tuple[TargetOutcome, ...]) -> bool
+is_degraded(targets: tuple[TargetResultV2, ...]) -> bool
+generated_at(targets: tuple[TargetResultV2, ...], as_of_date: date) -> datetime
+```
+
+From `src/orchestrators/daily_risk_investigation/replay_v2.py`:
+
+```python
+pin_inputs(risk: RiskSummaryFixturePack, controls: ControlsIntegrityFixturePack) -> ReplayManifest
+derive_run_id(as_of_date: date, snapshot_id: str, candidate_targets: tuple[NodeRef, ...], measure_type: MeasureType, unit: RiskUnit, supersedes_run_id: str | None, manifest: ReplayManifest) -> str
+```
+
+Differences from the candidate:
+
+- `follow_up` takes the outcome first and has no `failed` argument. The candidate calls `follow_up(control, quality, failed, quant)`.
+- `terminal_status` takes the readiness state and the targets. The candidate calls `terminal_status(targets, blocked, count)`.
+- `comparison_quality` raises `ValueError` when the history has no observation for the current date. The candidate's version raised `KeyError`. A summary gives the provisional quality and a profile gives the recorded one.
+- `driver_status` and `is_partial` are new.
+- `TargetResultV2` has no default for `driver_status` or `next_action`. Pass both for excluded and skipped targets too, from `driver_status(None, None)` and `follow_up(outcome, None, RiskQuality.UNAVAILABLE, None)`.
+- `DailyRunResultV2` has no default for `supersedes_run_id`. Pass it even when it is null.
 
 ## Acceptance criteria
 
@@ -108,6 +172,7 @@ Owned PRD criteria:
 
 Further criteria:
 
+- An assessment that is not valid against its own model, or is for another scope, measure, date or snapshot, raises `ValueError` before the v1 gate. Neither analytical walker is called and no event is emitted. The target is compared before `validate_assessment` is called.
 - The signature and defaults match the PRD exactly.
 - Every upstream call carries the same date, measure, scope and explicit snapshot ID. An omitted index resolves once, at intake.
 - The manifest pins the packs held by the rebuilt indexes. A malformed pack raises `ValueError` before pinning.
@@ -141,6 +206,9 @@ test_daily_v2.py:
 - `test_walker_errors`: Quant only, Time Series only and both
 - `test_walker_error_with_mixed_success_across_targets`: one target assessed and one failed
 - `test_contradictory_evidence_reaches_no_analytical_walker`: altered assessment, summary and history
+- `test_assessment_of_another_target_raises`: another scope, measure, date and snapshot, one at a time, failing with the target error. For scope, use a pack with two valid targets and return the genuine assessment of the other one, which `validate_assessment` accepts.
+- `test_assessment_invalid_against_its_model_raises`: unchecked copies with a plain string for `trust_state`, `assessment_status`, `measure_type` and a nested `check_state`; a set of checks; and null `node_level`, `hierarchy_scope` and `legal_entity_id`, each alone and all together. Each raises `ValueError`, calls no analytical walker and emits no event.
+- `test_genuine_assessments_pass_unchanged`: the assessment in each synthetic result equals the one the Data Controller returned
 - `test_inconsistent_walker_result_raises`: each walker, including a wrong `walker_version` and when the other walker failed
 - `test_unequal_walker_profiles_raise`
 - `test_altered_live_profile_raises_without_event`: a changed `volatility_regime`, a changed `volatility_change_flag` and a shared field that differs from the summary, each from the walkers and from direct retrieval on a hold
@@ -168,13 +236,11 @@ test_daily_v2_request.py:
 
 ## Upstream defect
 
-PRD-5.1-v2 says a malformed pack raises `ValueError`. PRD-1.1-v2 requires the same when a `FixtureIndex` is built from an invalid pack ("Index construction", "Validation error channel" and "Case: invalid source pack").
-
-At df99832 the risk index raises `TypeError` when an unchecked copy of the pack holds a set or frozenset in place of a tuple of snapshots or rows. The pack is still rejected. This is a code defect in the risk module against its merged contract, and no PRD decision is needed. WI-1.1.14 fixes it. Do not catch or convert the error in the orchestrator.
+Fixed. The risk index raised `TypeError` when an unchecked copy of a pack held a set or frozenset of snapshots or rows. PRD-1.1-v2 requires `ValueError`, and WI-1.1.14 corrected it in PR #231. Do not catch or convert index errors in the orchestrator.
 
 ## Stop conditions
 
-- WI-5.1.6 or WI-1.1.14 is not on `main`, or the WI-5.1.6 merged rules cannot produce a PRD result.
+- WI-5.1.6 or WI-1.1.14 is not on `main`, or the merged WI-5.1.6 rules cannot produce a PRD result.
 - An upstream contract does not meet the need stated in the PRD. Return the conflict to the PRD author.
 - The slice needs a change to v1, a module, a walker or shared infrastructure.
 - The slice appears to need a package export, `validated_daily_json()` or attribution code.
@@ -182,22 +248,23 @@ At df99832 the risk index raises `TypeError` when an unchecked copy of the pack 
 ## Review focus
 
 - The control gate runs first and no later step releases a hold
+- The three assessment checks run in order, before the v1 gate
 - Every selected target's final profile is checked, including on holds
 - The event is emitted only after the result has been built
 - The orchestrator adds no calculation, trust rule or walker classification
 
 ## Suggested agent
 
-PM / Coordination Agent until WI-5.1.6 and WI-1.1.14 merge, then Coding Agent.
+Coding Agent
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
 1. **Linked contract** - Met. PRD-5.1-v2 is on `main` (PR #221).
-2. **Scope clarity** - Met. One module and its tests, about 250 source lines.
-3. **Dependency clarity** - Fails until WI-5.1.6 and WI-1.1.14 merge.
+2. **Scope clarity** - Met. One module and its tests, about 270 source lines. It is still one reviewable PR.
+3. **Dependency clarity** - Met. WI-5.1.6 (PR #232) and WI-1.1.14 (PR #231) are done, and the merged signatures are listed above.
 4. **Target location** - Met.
 5. **Acceptance clarity** - Met.
 6. **Test clarity** - Met. Integration and unit tests are named.
 7. **Evidence / replay** - Met.
-8. **Decision closure** - Met. The exception type is settled by PRD-1.1-v2, and WI-1.1.14 owns the fix.
+8. **Decision closure** - Met. PRD-5.1-v2 has no open question for this slice. PRD-2.1 makes the caller supply a contract-valid assessment, and `ValueError` is the only error PRD-5.1-v2 gives for bad evidence.
 9. **Shared infra** - Met. Canon and event impact are stated.

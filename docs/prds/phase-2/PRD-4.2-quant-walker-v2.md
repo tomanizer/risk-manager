@@ -48,7 +48,7 @@ The v1 delegate boundary is now established and tested on `main` (WI-4.2.2). Per
 
 With **PRD-4.2-v2** merged, this document is the authoritative contract for Quant Walker v2 output. Downstream work depends on it as follows:
 
-1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Wiring and consumption were gated on `summarize_change` **returning the typed output on `main`**. It has done so since WI-4.2.5 (PR #225). The orchestrator does not consume it yet: the v2 run (WI-5.1.6 to WI-5.1.8) is not built.
+1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Wiring and consumption were gated on `summarize_change` **returning the typed output on `main`**. It has done so since WI-4.2.5 (PR #225). No run consumes it yet: the v2 contracts and routing rules (WI-5.1.6) are built, but the live run (WI-5.1.7) and saved results (WI-5.1.8) are not.
 2. **Governance / Reporting Walker v1 PRD** (post-MVP, near-term per DECISION-MVP-02 in the same dashboard) — deferred until **Time Series Walker v1** output types are contracted; Quant v2 is contracted here (PRD-4.2-v2).
 
 This PRD closes every Open Question from PRD-4.2 v1 that is required for Module 1 MVP, defines the typed downstream contract that PRD-5.1-v2 will reference verbatim, and provides issue decomposition guidance for the Issue Planner.

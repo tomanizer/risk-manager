@@ -5,7 +5,7 @@
 - **PRD ID:** PRD-5.1-v2
 - **Title:** Daily Risk Investigation Orchestrator v2, multi-walker investigation of a daily VaR move
 - **Phase:** Phase 2
-- **Status:** Ready for implementation. WI-5.1.5 is on `main` (PR #222). The repository owner approved the three-part split of the v2 run on 2026-12-27. WI-5.1.6 (contracts, identity and routing policy) is ready. WI-5.1.7 (live run) is blocked by WI-5.1.6 and WI-1.1.14, and WI-5.1.8 (saved results, replay and public export) is blocked by WI-5.1.7 and one open question. None of the three is built.
+- **Status:** Ready for implementation. WI-5.1.5 is on `main` (PR #222). The repository owner approved the three-part split of the v2 run on 2026-12-27. WI-5.1.6 (contracts, identity and routing policy) is on `main` (PR #232). WI-5.1.7 (live run) is ready. WI-5.1.8 (saved results, replay and public export) is blocked by WI-5.1.7 and one open question. Neither of these two is built.
 - **Layer:** Orchestrator
 - **Primary owner:** Technical Owner, Daily Risk Investigation
 - **Process owner:** Market Risk Process Owner
@@ -52,11 +52,11 @@ The v2 result has its own type and run ID. Both IDs use the `drun_` prefix, so c
 
 WI-5.1.5 depends only on contracts already implemented on `main`: the PRD-1.1-v2 and PRD-2.1 pack models and services, and the shared `EvidenceRef`. It must not import or wait for anything in the table below.
 
-The v2 run (WI-5.1.6 to WI-5.1.8) waits for every row. "Done" means that both the specification and the implementation of the contract are on `main`. Every row has been done since 2026-12-27, apart from the exception-type gap noted in the first row. That gap does not affect WI-5.1.6. WI-5.1.7 waits for the fix in WI-1.1.14. This PRD states what the workflow needs from each one and does not define it.
+The v2 run (WI-5.1.6 to WI-5.1.8) waits for every row. "Done" means that both the specification and the implementation of the contract are on `main`. Every row has been done since 2026-12-27. This PRD states what the workflow needs from each one and does not define it.
 
 | Contract needed by the v2 run | Owner | State at this revision |
 | --- | --- | --- |
-| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12, WI-1.1.14 | Done (PR #212, PR #213), with one gap: index construction raises `TypeError`, not the `ValueError` that PRD-1.1-v2 requires, when an unchecked pack copy holds a set or frozenset of snapshots or rows. WI-1.1.14 fixes this in the risk module. |
+| Validated source observations, snapshot flags, replay identifiers and index construction | PRD-1.1-v2, WI-1.1.12, WI-1.1.14 | Done (PR #212, PR #213, PR #231) |
 | Validated control input, and `validate_assessment` with and without a controls index | PRD-2.1, WI-2.1.7 | Done (PR #219, PR #220) |
 | `PROFILE_WINDOW_DAYS`: the public length of the default profile window, 60 | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
 | `get_profile_dates`: the business dates of that window from the pinned calendar, including dates without data | PRD-1.1-v2, WI-1.1.13 | Done (PR #214, PR #215) |
@@ -525,7 +525,7 @@ Beyond the synthetic cases, cover these with test-local packs:
 
 1. WI-5.1.5 builds the synthetic packs, their documentation and tests. It can start as soon as this PRD is accepted.
 2. WI-5.1.6 adds the v2 result types, the manifest and run ID, the pure routing rules and the checks on one target's evidence. It starts only after WI-5.1.5 and every contract it needs from "Dependencies and sequencing" are on `main`.
-3. WI-5.1.7 adds `start_daily_run_v2` for live inputs: request checks, the control gate, retrieval, walker calls, final profile checks and telemetry. It starts after WI-5.1.6 and WI-1.1.14 merge.
+3. WI-5.1.7 adds `start_daily_run_v2` for live inputs: request checks, the control gate, retrieval, walker calls, final profile checks and telemetry. WI-5.1.6 and WI-1.1.14, which it needs, are on `main`.
 4. WI-5.1.8 adds the run-level and saved-result checks, replay in a new process, the public exports and the adoption matrix note. It starts after WI-5.1.7 merges and the open question below is decided.
 
 Each slice is one PR. No v2 name is exported from the package before WI-5.1.8.
@@ -558,4 +558,4 @@ ADR-002 and ADR-003 require version metadata but set no reload rule. The archive
 
 The PRD author, an AI model, recommends option A. No stored evidence in such a run depends on the older walker rules, and the run ID still protects the recorded version. This recommendation is not a decision. After the owner decides, add the rule to "Saved results" before WI-5.1.8 starts.
 
-WI-5.1.5, WI-5.1.6 and WI-5.1.7 have no open workflow decision. WI-5.1.6 is ready for coding.
+WI-5.1.5, WI-5.1.6 and WI-5.1.7 have no open workflow decision. WI-5.1.7 is ready for coding.
