@@ -64,7 +64,7 @@ Stop and escalate rather than issuing a pass/fail when:
 - the linked work item or PRD is missing and the review cannot be grounded against an approved artifact
 - the PR contains changes to contracts, schemas, or status semantics that the linked work item did not authorize
 - the review reveals a systemic design problem that cannot be resolved by a coding fix alone
-- Gemini or Copilot identified a real blocking defect that requires PM or architecture input
+- an external review bot (for example Copilot or Codex) identified a real blocking defect that requires PM or architecture input
 
 In these cases, flag the review as incomplete, describe the blocker, and route it to PM, PRD/spec, or human decision.
 
@@ -88,8 +88,9 @@ Before issuing a pass/fail, the review agent must complete all of these steps us
 Run a **babysit** pass on the linked PR so it stays merge-ready, and **repeat** comment and CI hygiene until the branch is in good shape or you have handed off to coding with explicit blockers.
 
 - **Invoke babysit:** Run the canonical **babysit** skill from this repository: `skills/babysit/SKILL.md` (Cursor mirrors: `.cursor/skills/babysit/SKILL.md`; Cursor invocation: `/babysit <PR#>`; Claude Code: `/babysit`; GitHub/Copilot mirror: `.github/skills/babysit/SKILL.md`). Those steps are the behavioral contract. If the file cannot be read, perform the equivalent yourself: `gh pr view` (note `baseRefName` and `headRefName`), `gh pr checks`, compare the PR head to **`origin/<baseRefName>`** (not always `main`) for conflicts. Babysit may push **small merge-readiness** commits (branch sync, trivial conflict resolution, mechanical doc/config/markdown/drift hygiene). **Do not** use babysit during review to patch **implementation** under `src/` or to fix **product-level** lint, typecheck, or test failures attributable to the change under review — route those through **step 3** (CHANGES_REQUESTED) to coding, even if the diff looks small.
-- **Review threads and conversations:** Treat inline review threads as **ongoing**, not one-shot. After triaging Copilot, Gemini, Bugbot, and human comments, **reply** where it adds signal, then **resolve** threads that are fixed, not applicable, or fully answered. **Re-query** open threads after each push or substantive change (GraphQL `pullRequest { reviewThreads { nodes { id isResolved } } }` on the repo, or equivalent). Loop until there are no remaining actionable unresolved **inline** threads, or you have documented why a thread must stay open (escalation).
+- **Review threads and conversations:** Treat inline review threads as **ongoing**, not one-shot. After triaging external review bot comments (for example Copilot or Codex) and human comments, **reply** where it adds signal, then **resolve** threads that are fixed, not applicable, or fully answered. **Re-query** open threads after each push or substantive change (GraphQL `pullRequest { reviewThreads { nodes { id isResolved } } }` on the repo, or equivalent). Loop until there are no remaining actionable unresolved **inline** threads, or you have documented why a thread must stay open (escalation).
 - **Ordinary PR/issue comments** (timeline, not file-attached) do not use `resolveReviewThread`; reply there when triage requires it.
+- **Draft PRs:** Babysit keeps a draft PR in draft until CI passes and you have reported PASS. Do not wait for external bots before your verdict on a draft; they usually review only after the PR is marked ready. After PASS, run babysit again (or tell the operator to) so it can mark the PR ready and triage the bot comments that arrive.
 
 Babysit is **not** a substitute for the substantive review below; it ensures the PR is not left red or noisy while the verdict is issued.
 

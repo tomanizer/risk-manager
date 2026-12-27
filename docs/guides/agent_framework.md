@@ -47,7 +47,7 @@ Implements exactly one bounded work item at a time. Stays within the approved sc
 
 ### Review Agent
 
-Reviews delivered changes against the linked work item, PRD, ADRs, and changed files. Checks scope fidelity, contract correctness, degraded-case handling, replay safety, boundary discipline, and test sufficiency. Triages external bot comments (Gemini, Copilot) as valid, partial, or not applicable.
+Reviews delivered changes against the linked work item, PRD, ADRs, and changed files. Checks scope fidelity, contract correctness, degraded-case handling, replay safety, boundary discipline, and test sufficiency. Triages external review bot comments (for example Copilot or Codex) as valid, partial, or not applicable.
 
 **When to use:** after the coding agent opens a draft PR, before any merge decision.
 
@@ -468,10 +468,11 @@ You can test relay decisions without real agent execution:
 2. PM agent chooses one ready slice
 3. If not ready, route to issue planner or PRD/spec work
 4. Coding agent implements and opens draft PR
-5. Wait for Gemini and Copilot bot comments
-6. Review agent triages all comments (must fix / optional / not applicable)
-7. Coding agent applies accepted fixes
-8. PM agent produces a morning summary (mergeable / blocked / needs decision)
+5. When CI passes, review agent reviews the draft PR and reports PASS or required changes
+6. After PASS, mark the PR ready and wait up to 15 minutes for external review bot comments (for example Copilot or Codex)
+7. Review agent triages all comments (must fix / optional / not applicable)
+8. Coding agent applies accepted fixes
+9. PM agent produces a morning summary (mergeable / blocked / needs decision)
 
 ### Repo-health audit
 
