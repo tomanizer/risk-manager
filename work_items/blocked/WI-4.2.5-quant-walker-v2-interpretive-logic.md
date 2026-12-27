@@ -2,49 +2,41 @@
 
 ## Status
 
-**BLOCKED** - waits for the reviewed handoff contract (spec commit 5c40a8e) to reach `main` and for the human methodology decision below. The typed-contract prerequisite, WI-4.2.4, is done (PR #193).
+**BLOCKED** - waits for the PRD-4.2-v2 changes at 5c40a8e and 5e4a5d2 to reach `main`, or for explicit human approval to stack this work on them. The typed-contract prerequisite, WI-4.2.4, is done (PR #193).
 
 ## Blocker
 
 | Blocker | Owner | What clears it |
 | --- | --- | --- |
-| The handoff contract in PRD-4.2-v2 (5c40a8e) passed independent review but is not on `main` | Human | A human merges it, or explicitly approves stacking this work on it |
-| The percentage cutoff decision below is open | Human | A human answers it, and the answer is recorded here |
-| The PRD wording point below is open | PRD / Spec Author | The PRD states one reading |
+| The handoff contract (5c40a8e) and the percentage rule (5e4a5d2) are not on `main` | Human | A human merges both, or explicitly approves stacking this work on them |
 
-A PM or agent review clears neither human blocker.
+- 5c40a8e passed independent review. 5e4a5d2 is under independent review. If that review changes the PRD, recheck this item.
+- No human stack approval is recorded for this item. A PM or agent review does not replace one.
 
-### Human methodology decision: moves of exactly 5% or 20%
+### Settled: percentage cutoffs
 
-**Question:** should a move of exactly 5% or 20% in decimal terms count as reaching the cutoff, even when its recorded binary fraction falls just below it?
+The repository owner decided on 2026-12-25 that:
 
-**Default:** the accepted text. Compare the recorded `delta_pct` with `0.05` and `0.20` using `>=` and no tolerance. The default does not close the question. A human must answer before coding starts.
+- the percentage test always applies alongside the standard-deviation test, and either one is enough
+- a move of exactly 5% or 20% in decimal reaches the cutoff, even when its recorded binary fraction falls slightly below it
 
-The accepted rule treats equal decimal moves differently, depending on rounding. In these examples dispersion is wide enough that only the percentage test can fire, and the volatility regime is not `HIGH`:
+PRD-4.2-v2 defines the rule under "Percentage cutoffs": `abs(delta_pct) >= cutoff - 5e-16`. In these examples `rolling_std` is 25 and the volatility regime is not `HIGH`, so only the percentage test can pass:
 
-| Prior to current | Decimal move | Recorded `delta_pct` | Accepted rule |
-| --- | --- | --- | --- |
-| 100.0 to 105.0 | +5% | `0.05` | `MODERATE` |
-| 100.2 to 105.21 | +5% | `0.049999999999999906` | `LOW` |
-| 100.2 to 95.19 | -5% | `-0.05000000000000005` | `MODERATE` |
-| 100.0 to 120.0 | +20% | `0.2` | `HIGH` |
-| 100.2 to 120.24 | +20% | `0.19999999999999993` | `MODERATE` |
-| 100.2 to 80.16 | -20% | `-0.20000000000000007` | `HIGH` |
+| Prior to current | Recorded `delta_pct` | `significance` |
+| --- | --- | --- |
+| 100 to 106 | `0.06` | `MODERATE` |
+| 100.2 to 105.21 | `0.049999999999999906` | `MODERATE` |
+| 100.2 to 95.19 | `-0.05000000000000005` | `MODERATE` |
+| 100.2 to 120.24 | `0.19999999999999993` | `HIGH` |
+| 100.2 to 80.16 | `-0.20000000000000007` | `HIGH` |
 
-- **No (accepted text):** no PRD change. Remove the candidate's tolerance.
-- **Yes:** the PRD / Spec Author must first change PRD-4.2-v2, including the size of any tolerance and the no-tolerance statements in "Interpretation consistency at handoff". Then recheck this item. The candidate's `5e-16` is not an accepted value.
-
-### PRD point: percentage test when dispersion is available
-
-The definitions of `first_order_material` and `first_order_high` are true when **at least one** of the standard-deviation and percentage tests passes. The sentence after each one says that the percentage "fallback applies when `rolling_std` is absent or zero". These disagree when `rolling_std` is positive. For example, a 6% move that is less than one standard deviation is `MODERATE` under the definition and `LOW` under the sentence.
-
-The candidate follows the definitions. The PRD must confirm one reading before coding. Do not choose one in code.
+The PRD table also has four moves just short of a cutoff. They stay at the lower level.
 
 ## Linked PRD
 
 `docs/prds/phase-2/PRD-4.2-quant-walker-v2.md`
 
-Governing sections: "Classification vocabularies and inference rules", "Interpretation consistency at handoff", and "Pattern for handoff tests" under "Test intent".
+Governing sections: "Classification vocabularies and inference rules", including "Percentage cutoffs"; "Interpretation consistency at handoff"; and the patterns for percentage and handoff tests under "Test intent".
 
 Existing implementation on `main`: `src/walkers/quant/walker.py` currently delegates to the upstream service and returns `RiskChangeProfile | ServiceError`. Upstream service semantics: [`docs/prds/phase-1/PRD-1.1-risk-summary-service-v2.md`](docs/prds/phase-1/PRD-1.1-risk-summary-service-v2.md).
 
@@ -91,7 +83,7 @@ Implement the Quant Walker v2 interpretive behavior: widen `summarize_change` to
 - Orchestrator wiring or PRD-5.1-v2 implementation
 - Any change to `QuantInterpretation` fields, vocabularies, construction behavior or `QUANT_WALKER_VERSION`, which stays `v2.0.0`
 - Checking or recalculating the profile's own figures, which WI-1.1.13 owns
-- A percentage tolerance, unless the PRD changes after the human decision
+- Any cutoff or tolerance other than those in "Percentage cutoffs", and any tolerance on the standard-deviation test
 
 ## Dependencies
 
@@ -126,6 +118,8 @@ Canon (not WI-gated):
 - On request-validation failures, `summarize_change` raises the same `ValueError` message the upstream service raises.
 - The public return type annotation is exactly `QuantInterpretation | ServiceError`.
 - `change_kind`, `significance`, `confidence`, `caveats`, and `investigation_hints` are computed exactly per PRD-4.2-v2 inference rules using only typed upstream fields.
+- A move is material, or high, when either the standard-deviation test or the percentage test passes, including when `rolling_std` is positive.
+- Every row in the PRD's "Percentage cutoffs" tables gives the stated result, and `delta_pct` is returned unchanged.
 - `caveats` and `investigation_hints` are deduplicated and returned in lexicographic ascending order.
 - No private `risk_analytics` internals are imported.
 - Unit tests cover every rule branch for all five interpretive outputs, using existing fixtures or test-local profiles and packs.
@@ -133,11 +127,11 @@ Canon (not WI-gated):
 
 Handoff check:
 
-- `validate_for_handoff()` takes no arguments and returns `None` for every interpretation returned by `summarize_change`, directly and after `model_validate_json`. The reloaded object equals the original.
+- `validate_for_handoff()` takes no arguments and returns `None` for every interpretation returned by `summarize_change` over a profile whose numbers are finite, directly and after `model_validate_json`. The reloaded object equals the original.
 - It raises `ValueError` for any disagreement in `change_kind`, `significance`, `confidence`, the complete ordered `caveats`, the complete ordered `investigation_hints`, or `walker_version` against the current `QUANT_WALKER_VERSION`.
 - It raises `ValueError` for an undeclared attribute on the interpretation or on any model nested in it. Model equality ignores these, so equality alone does not meet this criterion.
 - It repairs, sorts and changes nothing. It calls no service or walker entry point and emits no event.
-- Thresholds, precedence and vocabulary mappings exist once in the package.
+- Thresholds, the percentage tolerance, precedence and vocabulary mappings exist once in the package.
 - An inconsistent interpretation can still be constructed.
 
 ## Test intent
@@ -158,17 +152,32 @@ Handoff check:
 
 Also cover `INSUFFICIENT_HISTORY` on each volatility field alone, `previous_value` of null and of zero, and all three service errors.
 
+### Percentage tests
+
+Use a `rolling_std` too large for the standard-deviation test to pass and a volatility regime other than `HIGH`. Cover all nine example rows in the PRD and these exact boundary values, each with both signs:
+
+| Cutoff | Lowest `abs(delta_pct)` that passes | Next lower value, which fails |
+| --- | --- | --- |
+| `0.05` | `0.0499999999999995` | `0.049999999999999496` |
+| `0.20` | `0.1999999999999995` | `0.19999999999999948` |
+
+Set `delta_pct` explicitly for the boundary values, on a profile with matching levels such as 100 to 105. The profile contract accepts a supplied percentage within its own tolerance.
+
+Also cover:
+
+- a move that passes only the standard-deviation test, at both levels
+- a null `delta_pct` from a zero prior, where the standard-deviation test still applies
+- `abs(delta_abs)` exactly at 1.0 and 2.0 times `rolling_std`, which passes, and the next lower binary64 value, which fails
+
 ### Handoff tests
 
 1. Acceptance, live and reloaded from JSON, for each status in the table above.
 2. Rejection of a change to each of `change_kind`, `significance`, `confidence` and `walker_version`.
 3. Rejection of a missing, extra, repeated and reordered code, in `caveats` and separately in `investigation_hints`.
 4. Rejection of an undeclared attribute such as `cause`, added with `model_copy(update=...)` to the interpretation, to its profile and to the profile's `node_ref`.
-5. Values just below, at and just above `0.05` and `0.20`, with both signs, showing that no tolerance is applied. Isolate the percentage test from the standard-deviation test and the `HIGH` regime rule. Include the examples in the decision table.
+5. Acceptance, live and reloaded, of the results in the PRD's "Percentage cutoffs" tables, and rejection when `significance` is changed to the level on the other side of the cutoff.
 6. A `DEGRADED` profile and its interpretation rewritten together as `OK`. This passes, and the test records the limit in "What the check does not prove".
 7. No service call, walker entry-point call or `operation` event during the check, and the object is unchanged. Capture events through the shared logger, because this slice has no `emit_operation` in the walker to patch. The same test must pass in WI-4.2.6.
-
-If the human decision changes the cutoff rule, revise test 5 with the PRD.
 
 ## Candidate implementation
 
@@ -176,15 +185,15 @@ Reference only: branch codex/daily-var-attribution at 3dc2e89. Unmerged candidat
 
 | Commit | Content | Reuse |
 | --- | --- | --- |
-| 5b162f8 | Rules in `walker.py`, interpretation tests, migrated parity test | Reuse the rules, subject to the PRD point, and the parity test. Change the tests as below. |
-| 8645447 | `5e-16` percentage tolerance and its test | Do not take, unless the PRD changes after the human decision |
+| 5b162f8 | Rules in `walker.py`, interpretation tests, migrated parity test | Reuse the rules and the parity test. Change the tests as below. |
+| 8645447 | `5e-16` percentage tolerance and its test | Reuse. It matches the PRD rule and value. Its test lacks the exact boundary values and the 100 to 106 example. |
 | 87093be | `validate_for_handoff()` in `contracts.py` and its tests | Reuse the shared-rule structure. The method is incomplete. |
 
-Take the walker from these commits and not from the final file, which also contains the WI-4.2.6 telemetry.
+Take the walker from 5b162f8 and apply only the tolerance change from 8645447. The walker file in 8645447, 87093be and the final candidate also contains the WI-4.2.6 telemetry.
 
 Changes needed:
 
-1. Remove the tolerance constant, its use and the test of binary noise at decimal cutoffs.
+1. Extend the tolerance test with the exact boundary values and the missing cases in "Percentage tests".
 2. Reject undeclared attributes. A probe at 3dc2e89 added `cause` to the interpretation, its profile and the profile's `node_ref`. The method accepted all three.
 3. Replace every use of scripts.daily_var_fixtures in the interpretation tests with test-local data.
 4. Extend the handoff tests. The candidate tests one or two changed values per field. It lacks JSON reload, missing caveats, extra hints, repeated and reordered codes, `walker_version`, undeclared attributes and the consistent rewrite.
@@ -192,7 +201,7 @@ Changes needed:
 
 ## Review focus
 
-- Rule fidelity to PRD-4.2-v2 without hidden thresholds or new semantics
+- Rule fidelity to PRD-4.2-v2 without hidden thresholds or new semantics, including the comparison form and `5e-16` tolerance in "Percentage cutoffs"
 - Preservation of upstream error propagation and request-validation behavior
 - One implementation of the rules, with undeclared attributes rejected at every nesting level
 - No claim that the check proves authenticity, cause or correct figures
@@ -204,14 +213,14 @@ Coding Agent (after unblock)
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - Fails until the handoff contract is merged or approved for stacking by a human.
+1. **Linked contract** - Fails until 5c40a8e and 5e4a5d2 are merged or approved for stacking by a human.
 2. **Scope clarity** - Met. Interpretive logic, the handoff check and their tests; telemetry remains out of scope.
 3. **Dependency clarity** - Work-item dependencies are done. The spec merge is open.
 4. **Target location** - Met.
-5. **Acceptance clarity** - Met for the handoff check. The percentage rule waits for the two open points.
-6. **Test clarity** - Met, except the cutoff expectations if the rule changes.
+5. **Acceptance clarity** - Met. The percentage rule has exact boundary values.
+6. **Test clarity** - Met. Rule, percentage and handoff tests are listed.
 7. **Evidence / replay** - Met. Upstream replay metadata remains nested on `risk_change_profile`; no parallel evidence surface is introduced.
-8. **Decision closure** - Fails. One human methodology decision and one PRD point are open.
+8. **Decision closure** - Met for methodology. The owner settled the percentage rule on 2026-12-25 and the PRD states one reading. The merge or stack decision is tracked under item 1.
 9. **Shared infra** - Met. Shared infra canon is linked; telemetry adoption is deferred to WI-4.2.6.
 
 ## Residual notes for PM / downstream
