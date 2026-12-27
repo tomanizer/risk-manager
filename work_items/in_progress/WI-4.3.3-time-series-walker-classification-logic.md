@@ -2,9 +2,9 @@
 
 ## Status
 
-**BLOCKED** - depends on WI-4.3.2 landing the Time Series Walker package skeleton and typed contracts, and on the reviewed handoff contract (spec commit 5c40a8e) reaching `main`.
+**IN PROGRESS** on a stack. On 2026-12-25 the repository owner explicitly approved building this item on its reviewed, unmerged specs. The branch also carries the reviewed, unmerged WI-4.3.2 code at `3e9711d`. Merge order is unchanged: WI-4.3.2 and spec `5c40a8e` first, then this code.
 
-## Blocker
+## Blockers before this item was started
 
 | Blocker | Owner | What clears it |
 | --- | --- | --- |
@@ -197,9 +197,9 @@ Coding Agent
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
-1. **Linked contract** - PRD-4.3 is linked. Fails until the handoff contract is merged or approved for stacking by a human.
+1. **Linked contract** - PRD-4.3 is linked. Met by the owner's stack approval recorded in Status; the handoff contract still merges first.
 2. **Scope clarity** - Entry-point behavior, classification and the handoff check only; no telemetry.
-3. **Dependency clarity** - Fails until WI-4.3.2 merges.
+3. **Dependency clarity** - WI-4.3.2 is reviewed but unmerged; this branch carries its code, and it merges first.
 4. **Target location** - Time Series Walker package and tests are explicit.
 5. **Acceptance clarity** - Classification, delegation, error, replay and handoff criteria are concrete.
 6. **Test clarity** - Truth-table, parity, replay and handoff tests are explicit.
