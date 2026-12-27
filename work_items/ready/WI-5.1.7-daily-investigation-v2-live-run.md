@@ -53,9 +53,11 @@ New module v2.py, using the types and rules from WI-5.1.6:
 
 Apply these to every returned `IntegrityAssessment`, before the v1 gate and before either analytical walker. Each failure raises `ValueError`.
 
-1. **It is valid against its own model,** at every level, without coercion. PRD-2.1 makes this the caller's duty: `validate_assessment` needs "a contract-valid `IntegrityAssessment`" and "does not repeat the model's field validation".
+1. **It is valid against its own model,** at every level, without coercion. PRD-2.1 makes this the caller's duty: `validate_assessment` needs "a contract-valid `IntegrityAssessment`" and "does not repeat the model's field validation". Nothing may change under validation.
 2. **It is for the requested target:** scope, measure, date and snapshot. PRD-5.1-v2 requires this under "Control gate".
 3. **It passes `validate_assessment`** with the pinned controls index.
+
+No single sentence in the PRDs gives the exception for check 1. `ValueError` is derived from two rules: PRD-2.1 makes the caller supply a contract-valid assessment, and PRD-5.1-v2 raises `ValueError` for invalid requests, malformed packs and contradictory evidence.
 
 Why the first two are needed, as reproduced on the merged WI-5.1.6 and WI-1.1.14 code:
 
@@ -63,17 +65,22 @@ Why the first two are needed, as reproduced on the merged WI-5.1.6 and WI-1.1.14
 | --- | --- |
 | `model_copy(update={"trust_state": "TRUSTED"})`, and the same for `assessment_status` | Passes `validate_assessment`, because the text equals the enum member. The v1 gate then raises `AttributeError`. |
 | A plain string as the `check_state` of a nested check | Passes `validate_assessment` and the v1 gate |
+| Null `node_level`, `hierarchy_scope` or `legal_entity_id`, alone or together | Passes `validate_assessment` and the v1 gate. The model fills these fields in, so strict validation of a dump also passes unless the copies are compared. |
 | A plain string as `measure_type` or `as_of_date`, or a dict as `node_ref` | `validate_assessment` raises `AttributeError` or `TypeError` |
 | A genuine assessment of another target in the same packs | Passes `validate_assessment` and the v1 gate |
 
-Two traps for check 1:
+Three traps for check 1:
 
 - `model_validate(vars(assessment), strict=True)` misses the nested case, because it does not check nested model instances again. Dump the assessment with `warnings="error"` and validate the dump strictly, as the index loaders do for packs.
+- Strict validation alone misses the null fields above. Require the validated copy to equal the original, as the index loaders also do.
 - Dumping a set or frozenset of checks raises `TypeError`. Convert that one error to `ValueError`, around the dump only.
 
 Pass on the assessment as returned, not the revalidated copy. Do not change v1, `validate_assessment` or the WI-5.1.6 models.
 
-Do not add check 1 for walker results. PRD-4.2-v2 and PRD-4.3 leave the exception for a wrongly typed value in an unchecked copy unspecified.
+Check 1 applies to the assessment only. No extra type check is required for other evidence, because the PRDs leave the exception for wrongly typed input unspecified:
+
+- summary, history and profile: PRD-1.1-v2, in the rules common to the four profile functions
+- walker results: PRD-4.2-v2 and PRD-4.3
 
 ## Out of scope
 
@@ -200,7 +207,8 @@ test_daily_v2.py:
 - `test_walker_error_with_mixed_success_across_targets`: one target assessed and one failed
 - `test_contradictory_evidence_reaches_no_analytical_walker`: altered assessment, summary and history
 - `test_assessment_of_another_target_raises`: another scope, measure, date and snapshot, one at a time, failing with the target error. For scope, use a pack with two valid targets and return the genuine assessment of the other one, which `validate_assessment` accepts.
-- `test_assessment_invalid_against_its_model_raises`: unchecked copies with a plain string for `trust_state`, `assessment_status`, `measure_type` and a nested `check_state`, and a set of checks. Each raises `ValueError`, calls no analytical walker and emits no event.
+- `test_assessment_invalid_against_its_model_raises`: unchecked copies with a plain string for `trust_state`, `assessment_status`, `measure_type` and a nested `check_state`; a set of checks; and null `node_level`, `hierarchy_scope` and `legal_entity_id`, each alone and all together. Each raises `ValueError`, calls no analytical walker and emits no event.
+- `test_genuine_assessments_pass_unchanged`: the assessment in each synthetic result equals the one the Data Controller returned
 - `test_inconsistent_walker_result_raises`: each walker, including a wrong `walker_version` and when the other walker failed
 - `test_unequal_walker_profiles_raise`
 - `test_altered_live_profile_raises_without_event`: a changed `volatility_regime`, a changed `volatility_change_flag` and a shared field that differs from the summary, each from the walkers and from direct retrieval on a hold
