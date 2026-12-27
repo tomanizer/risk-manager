@@ -109,7 +109,12 @@ class FixtureIndex:
     def __init__(self, pack: RiskSummaryFixturePack) -> None:
         # Frozen models still support unchecked model_copy updates. Validate
         # nested observations again before any lookup or replay pin can use them.
-        checked = RiskSummaryFixturePack.model_validate(pack.model_dump(warnings="error"), strict=True)
+        try:
+            source = pack.model_dump(warnings="error")
+        except TypeError as error:
+            # Dumping a set of models fails on unhashable dicts before validation starts.
+            raise ValueError("risk pack contains an invalid container") from error
+        checked = RiskSummaryFixturePack.model_validate(source, strict=True)
         if checked != pack:
             raise ValueError("risk pack changes under validation")
         pack = checked
