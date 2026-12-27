@@ -501,7 +501,7 @@ The `src/walkers/` row in `docs/shared_infra/adoption_matrix.md` is already `ado
 
 ### Assessment consistency at handoff
 
-- `TimeSeriesAssessment.validate_for_handoff()` has the stated signature and returns `None` for every assessment returned by `assess_time_series`, directly and after a JSON round trip
+- `TimeSeriesAssessment.validate_for_handoff()` has the stated signature and returns `None` for every assessment returned by `assess_time_series` over a profile whose numbers are finite, directly and after a JSON round trip
 - each row of "What it checks" that can fail has a rejection test that raises `ValueError`
 - a non-finite score raises `ValueError` from `assess_time_series` and is never returned or serialized
 - the method leaves the object unchanged, makes no service or walker entry-point call and emits no event
@@ -739,7 +739,7 @@ The method does not prove:
 
 - WI-4.3.3 delivers the method, the finite-score rule and their tests. It depends only on WI-4.3.2.
 - It does not need WI-1.1.12, WI-1.1.13 or the synthetic packs from WI-5.1.5. Its tests use test-local profiles or packs and the risk fixtures already on `main`, and must not import the WI-5.1.5 builder.
-- WI-5.1.6 consumes the method after WI-4.3.4, and needs WI-1.1.12 and WI-1.1.13 for the module checks.
+- The v2 run (WI-5.1.6 to WI-5.1.8) consumes the method after WI-4.3.4, and needs WI-1.1.12 and WI-1.1.13 for the module checks.
 
 ### What PRD-5.1-v2 must not assume
 

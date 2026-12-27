@@ -48,7 +48,7 @@ The v1 delegate boundary is now established and tested on `main` (WI-4.2.2). Per
 
 With **PRD-4.2-v2** merged, this document is the authoritative contract for Quant Walker v2 output. Downstream work depends on it as follows:
 
-1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Wiring and consumption were gated on `summarize_change` **returning the typed output on `main`**. It has done so since WI-4.2.5 (PR #225). The orchestrator does not consume it yet: WI-5.1.6 is not built.
+1. **PRD-5.1-v2 (multi-walker orchestration)** — must name the concrete Quant Walker v2 output type for routing and per-target synthesis. Wiring and consumption were gated on `summarize_change` **returning the typed output on `main`**. It has done so since WI-4.2.5 (PR #225). The orchestrator does not consume it yet: the v2 run (WI-5.1.6 to WI-5.1.8) is not built.
 2. **Governance / Reporting Walker v1 PRD** (post-MVP, near-term per DECISION-MVP-02 in the same dashboard) — deferred until **Time Series Walker v1** output types are contracted; Quant v2 is contracted here (PRD-4.2-v2).
 
 This PRD closes every Open Question from PRD-4.2 v1 that is required for Module 1 MVP, defines the typed downstream contract that PRD-5.1-v2 will reference verbatim, and provides issue decomposition guidance for the Issue Planner.
@@ -490,10 +490,10 @@ This table also applies to the Time Series Walker (PRD-4.3).
 | Do the facts, including the rolling statistics and both volatility classifications, equal what the pinned index produces? | Module: `validate_profile_history` (WI-1.1.13). It covers the volatility classifications only when it receives the `RiskChangeProfile`, not a `RiskSummary`. |
 | Can the stored targets come from one source pack? | Module: `validate_saved_profile_sources` (WI-1.1.13) |
 | Do the interpretation, caveats, hints and version agree with the nested profile? | Each walker: `validate_for_handoff()` |
-| Is the evidence for the requested scope, measure, date, snapshot and pinned versions? | Orchestrator (WI-5.1.6) |
-| Do both walkers and the target carry equal profiles? | Orchestrator (WI-5.1.6) |
-| Were `delta_abs`, `delta_pct` and `history_points_used` recorded with valid types in the raw JSON, before the risk model could fill in or convert them? | Orchestrator (WI-5.1.6) |
-| May the target be interpreted, and what happens next? | Orchestrator (WI-5.1.6) |
+| Is the evidence for the requested scope, measure, date, snapshot and pinned versions? | Orchestrator (WI-5.1.7; WI-5.1.8 on reload) |
+| Do both walkers and the target carry equal profiles? | Orchestrator (WI-5.1.7; also checked by the WI-5.1.6 target model, and by WI-5.1.8 on reload) |
+| Were `delta_abs`, `delta_pct` and `history_points_used` recorded with valid types in the raw JSON, before the risk model could fill in or convert them? | Orchestrator (WI-5.1.8) |
+| May the target be interpreted, and what happens next? | Orchestrator (rules: WI-5.1.6; applied by WI-5.1.7) |
 
 - The walker method alone is not enough. A profile altered together with its interpretation passes it, for example `DEGRADED` changed to `OK` with the caveat removed. The module check finds that change against the stored history.
 - The version is compared twice for different reasons: here with the rules that perform the check, and in the orchestrator with the run's manifest.
@@ -516,7 +516,7 @@ This table also applies to the Time Series Walker (PRD-4.3).
 
 - WI-4.2.5 delivers the method and its tests. It depends only on WI-4.2.4, which merged in PR #193.
 - It does not need WI-1.1.12, WI-1.1.13 or the synthetic packs from WI-5.1.5. Its tests use test-local profiles or packs and the risk fixtures already on `main`, and must not import the WI-5.1.5 builder.
-- WI-5.1.6 consumes the method after WI-4.2.7, and needs WI-1.1.12 and WI-1.1.13 for the module checks above.
+- The v2 run (WI-5.1.6 to WI-5.1.8) consumes the method after WI-4.2.7, and needs WI-1.1.12 and WI-1.1.13 for the module checks above.
 
 ### Per-target synthesis pattern (binding for PRD-5.1-v2)
 
