@@ -174,7 +174,6 @@ The same logical hierarchy levels may exist in both scopes.
 
 - building a `FixtureIndex` revalidates the complete pack under the rules above, including nested typed snapshots and rows altered through unchecked model copies
 - construction fails before any lookup is possible, and a successful index uses the revalidated pack
-- if an unchecked copy holds any container other than a tuple for `snapshots` or for a snapshot's `rows`, such as a set, construction raises `ValueError`, including when the fault stops the pack from being read for revalidation
 - `FixtureIndex` is the recheck boundary for source observations; output models are not required to revalidate nested objects that are already typed
 
 ### Returned numbers
