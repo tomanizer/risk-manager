@@ -7,7 +7,7 @@ module_dashboards:
     name: "Module 1 Dashboard: End-to-End VaR Workflow"
     owner_role: PM / Coordination Agent
     dashboard_path: docs/roadmap/module_1_var_dashboard.md
-    overall_state: MVP_PARTIAL
+    overall_state: MVP_IMPLEMENTED
     delivery_phase: Phase 5
     mission: >-
       Deliver a replayable, deterministic, explainable daily VaR investigation
@@ -21,15 +21,13 @@ module_dashboards:
       - orchestrated investigation flow
       - governance-ready handoff output
     summary: >-
-      Deterministic risk analytics and controls-integrity foundations are
-      implemented, including checks on source observations, control input and saved
-      evidence. The Quant Walker v2 and Time Series Walker v1 return typed
-      interpretations with telemetry. Synthetic daily VaR packs are available. The
-      multi-walker v2 daily run (WI-5.1.7) is on main and uses both interpretations, but it is
-      not exported from the package. The public daily run is still the single-walker v1 flow.
-      Checks on saved v2 results (WI-5.1.8) are not built, and governance-ready narrative output beyond typed handoff is still missing.
-    current_mvp_blockers:
-      - Saved results, replay and public export of the Daily Risk Investigation Orchestrator v2 run (PRD-5.1-v2; WI-5.1.8) are not built. The live run (WI-5.1.7) is on main but not exported. WI-5.1.8 is ready.
+      The public start_daily_run_v2 applies the control gate and calls the Quant
+      and Time Series Walkers for eligible targets. Its typed result preserves
+      holds, caveats and evidence. Saved results can be validated and replayed
+      with the original fixture packs. The single-walker v1 API remains available.
+      This implements the fixture-backed, operator-invoked MVP. Historical evaluation,
+      live integration and narrative reporting remain separate.
+    current_mvp_blockers: []
     not_required_for_mvp:
       - Market Context Walker
       - Critic / Challenge Walker
@@ -53,19 +51,18 @@ module_dashboards:
         goal: explain quantitative movement and historical context
         status: done
         notes: >-
-          Quant Walker v2 (PRD-4.2-v2) and Time Series Walker v1 (PRD-4.3) return typed
-          interpretations on main. The daily orchestrator does not call them for
-          interpretation yet.
+          The v2 run uses Quant Walker v2 (PRD-4.2-v2) and Time Series Walker v1
+          (PRD-4.3) when the controls and available history allow interpretation.
       - id: workflow_orchestration
         label: Workflow orchestration
         goal: route, synthesize, challenge, and hand off the investigation
-        status: partial
-        notes: The public daily run is single-walker v1. The multi-walker v2 run (WI-5.1.7) is on main but not exported; saved results (WI-5.1.8) are not built.
+        status: done
+        notes: The v2 API covers selection, controls, routing, typed handoff, saved-result validation and replay.
       - id: governance_handoff
         label: Governance-ready handoff
         goal: produce management-ready conclusions and actions
-        status: not_started
-        notes: Governance / Reporting Walker is not implemented.
+        status: partial
+        notes: The typed handoff meets the MVP requirement under DECISION-MVP-02. A Governance / Reporting Walker is still post-MVP.
       - id: production_operation
         label: Production operation
         goal: durable, repeatable, live execution
@@ -126,7 +123,7 @@ module_dashboards:
         missing_prds: []
         needs_new_prd_version: false
         next_version_reason: ""
-        next_slice: No MVP gap in the walker. The live v2 run (WI-5.1.7), not yet exported, is its first orchestrator consumer.
+        next_slice: No MVP gap in the walker. The public v2 daily run consumes its output.
       - component_ref: WALKER-TIME-SERIES
         layer: walker
         current_state: implemented
@@ -139,10 +136,10 @@ module_dashboards:
         missing_prds: []
         needs_new_prd_version: false
         next_version_reason: ""
-        next_slice: No MVP gap in the walker. The live v2 run (WI-5.1.7), not yet exported, is its first orchestrator consumer.
+        next_slice: No MVP gap in the walker. The public v2 daily run consumes its output.
       - component_ref: ORCH-DAILY-RISK-INVESTIGATION
         layer: orchestrator
-        current_state: partial
+        current_state: implemented
         implemented_now:
           - bounded single-walker daily run
           - target selection
@@ -151,18 +148,13 @@ module_dashboards:
           - shared telemetry
           - synthetic daily VaR packs for v2 (WI-5.1.5)
           - v2 result types, run identity and routing rules (WI-5.1.6)
-          - multi-walker v2 live run with telemetry, not yet exported (WI-5.1.7)
-        missing_for_mvp:
-          - saved v2 results, replay and public export (WI-5.1.8)
-          - governance-ready downstream path
+          - multi-walker v2 live run with telemetry (WI-5.1.7)
+          - saved-result validation, replay and public v2 exports (WI-5.1.8)
+        missing_for_mvp: []
         missing_prds: []
         needs_new_prd_version: false
-        next_version_reason: >-
-          PRD-5.1-v2 is the multi-walker contract. The live v2 run (WI-5.1.5 to
-          WI-5.1.7) is on main but not exported. Saved results, replay and public export
-          (WI-5.1.8) are not built.
-        next_slice: >-
-          Deliver WI-5.1.8 (saved results, replay and public export) per PRD-5.1-v2.
+        next_version_reason: ""
+        next_slice: Evaluate the typed handoff under supervision before extending the workflow.
       - component_ref: WALKER-GOVERNANCE-REPORTING
         layer: walker
         current_state: not_started
@@ -233,9 +225,8 @@ module_dashboards:
         supersedes: PRD-5.1
         next_needed_prd: ""
         why: >-
-          v2 defines the multi-walker investigation; v1 is archived and still governs
-          the implemented start_daily_run flow. The live v2 run
-          (WI-5.1.5 to WI-5.1.7) is on main but not exported. Saved results (WI-5.1.8) are not built.
+          WI-5.1.5 through WI-5.1.8 implement the public v2 run and saved-result checks.
+          The archived v1 contract still governs start_daily_run.
       - capability: Governance / Reporting Walker
         active_prd: ""
         status: missing
@@ -247,7 +238,7 @@ module_dashboards:
           Series), and the PRD is not yet authored.
     in_progress_items: []
     next_recommended_slices:
-      - "Deliver WI-5.1.8 (saved results, replay and public export) per PRD-5.1-v2 — Coding Agent."
+      - "Prepare one supervised historical investigation, then assess ten dates. Agree scope, data access and handling before using any records."
       - "[Post-MVP] Author Governance / Reporting Walker v1 PRD. The interpretive implementations it needs are on main (PRD-4.2-v2 Quant, PRD-4.3 Time Series)."
       - "[Post-MVP near-term priority] Author production integration PRD for live-data and database persistence."
     post_mvp_enhancements:
@@ -305,6 +296,7 @@ module_dashboards:
       - "2026-12-27: WI-1.1.14 is done. PR #231 merged as c0db171; an invalid container in a risk pack now raises ValueError. WI-5.1.6 is done. PR #232 merged as 9f70f7e and added the v2 contracts, run identity and routing policy, which no run uses yet. WI-5.1.7 is ready. WI-5.1.8 is blocked by WI-5.1.7 and by the repository owner's open question on saved runs."
       - "2026-12-27: WI-5.1.7 is done. PR #234 merged as bc04e53. The v2 daily run now works with both analytical walkers but is not exported, and saved results are not built. WI-5.1.8 is blocked by the repository owner's open question on saved runs."
       - "2026-12-29: WI-5.1.8 is ready. The PM reads the owner's reply as Option A in PRD-5.1-v2. An older walker version in a saved manifest is accepted only if that walker returned no result in the run."
+      - "2026-12-29: WI-5.1.8 adds saved-result validation, replay tests and the public v2 API. The fixture-backed MVP now has a typed handoff under DECISION-MVP-01 and DECISION-MVP-02."
 
 components:
   modules:
@@ -404,7 +396,7 @@ components:
         - MODULE-1-VAR
       missing_for_mvp: []
       next_recommended_slices:
-        - No MVP gap in the walker; the live v2 run (WI-5.1.7), not yet exported, consumes its output.
+        - No MVP gap in the walker. The public v2 daily run consumes its output.
     - id: WALKER-TIME-SERIES
       name: Time Series Walker
       status: implemented
@@ -420,7 +412,7 @@ components:
         - MODULE-1-VAR
       missing_for_mvp: []
       next_recommended_slices:
-        - No MVP gap in the walker; the live v2 run (WI-5.1.7), not yet exported, consumes its output.
+        - No MVP gap in the walker. The public v2 daily run consumes its output.
     - id: WALKER-DATA-CONTROLLER
       name: Data Controller Walker
       status: implemented
@@ -487,17 +479,13 @@ components:
         - PRD-5.1
       missing_prds: []
       needs_new_prd_version: false
-      next_version_reason: >-
-        PRD-5.1-v2 defines the multi-walker flow; only the single-walker v1 flow is
-        exported. The live v2 run (WI-5.1.5 to WI-5.1.7) is on main. Module 1 MVP still needs WI-5.1.8.
-      delivery_stage: workflow_partial
+      next_version_reason: ""
+      delivery_stage: workflow_implemented
       mvp_relevance:
         - MODULE-1-VAR
-      missing_for_mvp:
-        - saved v2 results, replay and public export (WI-5.1.8)
-        - governance-ready downstream path
+      missing_for_mvp: []
       next_recommended_slices:
-        - Deliver WI-5.1.8 per PRD-5.1-v2.
+        - Evaluate the typed handoff under supervision before extending the workflow.
     - id: ORCH-LIMIT-BREACH
       name: Limit Breach
       status: proposed
