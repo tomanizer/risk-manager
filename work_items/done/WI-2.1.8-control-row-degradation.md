@@ -2,7 +2,7 @@
 
 ## Status
 
-**IN PROGRESS** - Reject contradictory control-row degradation claims. The PM recorded the repository owner's 2026-12-29 reply in PRD-2.1. No blockers remain.
+**DONE** - Reject contradictory control-row degradation claims. The PM recorded the repository owner's 2026-12-29 reply in PRD-2.1. No blockers remain.
 
 ## Linked PRD
 
