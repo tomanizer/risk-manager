@@ -64,7 +64,8 @@ _RecordedCheck = Annotated[NormalizedControlRecord, BeforeValidator(_require_rec
 class ControlsIntegrityFixtureSnapshot(BaseModel):
     """One pinned snapshot slice of normalized control rows."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    # Revisit row validators even when the pack receives a snapshot copied without validation.
+    model_config = ConfigDict(extra="forbid", frozen=True, revalidate_instances="always")
 
     snapshot_id: str
     as_of_date: date
@@ -88,7 +89,7 @@ class ControlsIntegrityFixtureSnapshot(BaseModel):
 class ControlsIntegrityFixturePack(BaseModel):
     """Synthetic normalized-control fixture pack aligned to Phase 1 snapshot and calendar pins."""
 
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, revalidate_instances="always")
 
     service_version: str
     data_version: str
