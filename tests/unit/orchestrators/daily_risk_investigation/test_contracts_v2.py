@@ -109,15 +109,16 @@ def _fields(kind: str) -> dict[str, Any]:
 
 def _run_fields() -> dict[str, Any]:
     case = build_case()
+    manifest = pin_inputs(case.risk.pack, case.controls.pack)
     return {
-        "run_id": RUN_ID,
+        "run_id": derive_run_id(DAY, case.snapshot_id, (RATES,), MEASURE, RiskUnit.GBP_MILLIONS, None, manifest),
         "as_of_date": DAY,
         "snapshot_id": case.snapshot_id,
         "measure_type": MEASURE,
         "candidate_targets": (RATES,),
         "unit": "GBP_MILLIONS",
         "supersedes_run_id": None,
-        "manifest": pin_inputs(case.risk.pack, case.controls.pack),
+        "manifest": manifest,
         "profile_dates": CALENDAR,
         "readiness_state": "READY",
         "readiness_reason_codes": (),
@@ -234,6 +235,8 @@ def test_supersedes_run_id_field(value: object, accepted: bool) -> None:
         value = derive_run_id(DAY, "S", (RATES,), MEASURE, RiskUnit.GBP_MILLIONS, None, fields["manifest"])
     fields["supersedes_run_id"] = value
     if accepted:
+        assert value is None or isinstance(value, str)
+        fields["run_id"] = derive_run_id(DAY, fields["snapshot_id"], (RATES,), MEASURE, RiskUnit.GBP_MILLIONS, value, fields["manifest"])
         assert DailyRunResultV2(**fields).supersedes_run_id == value
     else:
         with pytest.raises(ValidationError, match="supersedes_run_id"):
