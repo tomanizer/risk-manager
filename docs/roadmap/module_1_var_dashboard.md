@@ -21,11 +21,11 @@ Deliver a replayable, deterministic, explainable daily VaR investigation workflo
 
 ## Current Overall Status
 
-- Overall state: `MVP_PARTIAL`
+- Overall state: `MVP_IMPLEMENTED`
 - Delivery phase: `Phase 5`
-- Summary: Deterministic risk analytics and controls-integrity foundations are implemented, including checks on source observations, control input and saved evidence. The Quant Walker v2 and Time Series Walker v1 return typed interpretations with telemetry. Synthetic daily VaR packs are available. The multi-walker v2 daily run (WI-5.1.7) is on main and uses both interpretations, but it is not exported from the package. The public daily run is still the single-walker v1 flow. Checks on saved v2 results (WI-5.1.8) are not built, and governance-ready narrative output beyond typed handoff is still missing.
+- Summary: The public start_daily_run_v2 applies the control gate and calls the Quant and Time Series Walkers for eligible targets. Its typed result preserves holds, caveats and evidence. Saved results can be validated and replayed with the original fixture packs. The single-walker v1 API remains available. This implements the fixture-backed, operator-invoked MVP. Historical evaluation, live integration and narrative reporting remain separate.
 - Current MVP blockers:
-  - Saved results, replay and public export of the Daily Risk Investigation Orchestrator v2 run (PRD-5.1-v2; WI-5.1.8) are not built. The live run (WI-5.1.7) is on main but not exported. WI-5.1.8 is ready.
+  - none recorded
 
 ## Journey Status
 
@@ -33,9 +33,9 @@ Deliver a replayable, deterministic, explainable daily VaR investigation workflo
 | --- | --- | --- | --- |
 | Deterministic foundation | canonical deterministic VaR analytics | `done` | Risk Analytics and Controls Integrity deterministic services are implemented. |
 | Trust / controls gate | determine whether data is safe to interpret | `done` | Data Controller Walker and bounded trust-gate orchestration exist. |
-| Analytical interpretation | explain quantitative movement and historical context | `done` | Quant Walker v2 (PRD-4.2-v2) and Time Series Walker v1 (PRD-4.3) return typed interpretations on main. The daily orchestrator does not call them for interpretation yet. |
-| Workflow orchestration | route, synthesize, challenge, and hand off the investigation | `partial` | The public daily run is single-walker v1. The multi-walker v2 run (WI-5.1.7) is on main but not exported; saved results (WI-5.1.8) are not built. |
-| Governance-ready handoff | produce management-ready conclusions and actions | `not_started` | Governance / Reporting Walker is not implemented. |
+| Analytical interpretation | explain quantitative movement and historical context | `done` | The v2 run uses Quant Walker v2 (PRD-4.2-v2) and Time Series Walker v1 (PRD-4.3) when the controls and available history allow interpretation. |
+| Workflow orchestration | route, synthesize, challenge, and hand off the investigation | `done` | The v2 API covers selection, controls, routing, typed handoff, saved-result validation and replay. |
+| Governance-ready handoff | produce management-ready conclusions and actions | `partial` | The typed handoff meets the MVP requirement under DECISION-MVP-02. A Governance / Reporting Walker is still post-MVP. |
 | Production operation | durable, repeatable, live execution | `not_started` | Durable persistence and live execution contracts are not yet implemented. |
 
 ## Capability Status
@@ -45,9 +45,9 @@ Deliver a replayable, deterministic, explainable daily VaR investigation workflo
 | Risk Analytics | module | `implemented` | get_risk_summary<br>get_risk_delta<br>get_risk_history<br>get_risk_change_profile<br>fixture loader and business-day resolver<br>source observation validation (WI-1.1.12, WI-1.1.14)<br>profile calendar window, and live and saved profile history checks (WI-1.1.13) | none | none | `no` | none | No MVP gap. Production data integration is post-MVP (PM decision 2026-04-19 — DECISION-MVP-01). |
 | Controls Integrity | module | `implemented` | IntegrityAssessment service<br>shared evidence refs<br>replay and validation coverage<br>control input validation and validate_assessment (WI-2.1.7)<br>rejection of contradictory control rows and validation of saved degradation status (WI-2.1.8) | none | none | `no` | none | No remaining MVP work for control input validation. |
 | Data Controller Walker | walker | `implemented` | assess_integrity delegate<br>walker telemetry | none | none | `no` | none | Keep stable unless downstream consumers require richer walker-owned output. |
-| Quant Walker | walker | `implemented` | summarize_change returning QuantInterpretation over get_risk_change_profile<br>validate_for_handoff consistency check<br>walker telemetry<br>replay-determinism tests | none | none | `no` | none | No MVP gap in the walker. The live v2 run (WI-5.1.7), not yet exported, is its first orchestrator consumer. |
-| Time Series Walker | walker | `implemented` | assess_time_series returning TimeSeriesAssessment over get_risk_change_profile<br>validate_for_handoff consistency check<br>walker telemetry<br>replay-determinism tests | none | none | `no` | none | No MVP gap in the walker. The live v2 run (WI-5.1.7), not yet exported, is its first orchestrator consumer. |
-| Daily Risk Investigation | orchestrator | `partial` | bounded single-walker daily run<br>target selection<br>challenge gate<br>typed handoff<br>shared telemetry<br>synthetic daily VaR packs for v2 (WI-5.1.5)<br>v2 result types, run identity and routing rules (WI-5.1.6)<br>multi-walker v2 live run with telemetry, not yet exported (WI-5.1.7) | saved v2 results, replay and public export (WI-5.1.8)<br>governance-ready downstream path | none | `no` | PRD-5.1-v2 is the multi-walker contract. The live v2 run (WI-5.1.5 to WI-5.1.7) is on main but not exported. Saved results, replay and public export (WI-5.1.8) are not built. | Deliver WI-5.1.8 (saved results, replay and public export) per PRD-5.1-v2. |
+| Quant Walker | walker | `implemented` | summarize_change returning QuantInterpretation over get_risk_change_profile<br>validate_for_handoff consistency check<br>walker telemetry<br>replay-determinism tests | none | none | `no` | none | No MVP gap in the walker. The public v2 daily run consumes its output. |
+| Time Series Walker | walker | `implemented` | assess_time_series returning TimeSeriesAssessment over get_risk_change_profile<br>validate_for_handoff consistency check<br>walker telemetry<br>replay-determinism tests | none | none | `no` | none | No MVP gap in the walker. The public v2 daily run consumes its output. |
+| Daily Risk Investigation | orchestrator | `implemented` | bounded single-walker daily run<br>target selection<br>challenge gate<br>typed handoff<br>shared telemetry<br>synthetic daily VaR packs for v2 (WI-5.1.5)<br>v2 result types, run identity and routing rules (WI-5.1.6)<br>multi-walker v2 live run with telemetry (WI-5.1.7)<br>saved-result validation, replay and public v2 exports (WI-5.1.8) | none | none | `no` | none | Evaluate the typed handoff under supervision before extending the workflow. |
 | Governance / Reporting Walker | walker | `not_started` | none | none | PRD-TBD-Governance-Reporting-Walker-v1 | `yes` | Post-MVP (PM decision 2026-04-19). Typed DailyRunResult handoff is sufficient for MVP. Governance Walker input types depend on Quant Walker v2 and Time Series Walker v1 typed outputs; both are on main (PRD-4.2-v2, PRD-4.3). | Post-MVP (near-term) — author Governance / Reporting Walker v1 PRD. The interpretive outputs from Quant and Time Series are available for handoff design. |
 | Production integration | cross-cutting | `not_started` | none | none | PRD-TBD-Module-1-Production-Integration | `yes` | Post-MVP (PM decision 2026-04-19). MVP is fixture-backed and operator-invoked. Live-data integration and database persistence are a near-term post-MVP priority. | Post-MVP — author production integration PRD. The Module 1 analytical interpretation layer is contracted and implemented (Quant Walker v2 per PRD-4.2-v2; Time Series Walker v1 per PRD-4.3). |
 
@@ -55,7 +55,7 @@ Deliver a replayable, deterministic, explainable daily VaR investigation workflo
 
 The following items are still required to declare Module 1 MVP complete:
 
-- Saved results, replay and public export of the Daily Risk Investigation Orchestrator v2 run (PRD-5.1-v2; WI-5.1.8) are not built. The live run (WI-5.1.7) is on main but not exported. WI-5.1.8 is ready.
+- none
 
 The following items are explicitly not required for Module 1 MVP:
 
@@ -75,7 +75,7 @@ The following items are explicitly not required for Module 1 MVP:
 | Data Controller Walker | PRD-4.1 | `active` | none | none | v1 delegate is sufficient for the current trust-gate role. |
 | Quant Walker | PRD-4.2-v2 | `active` | PRD-4.2 | none | v2 defines interpretive QuantInterpretation output; v1 is archived. WI-4.2.4 to WI-4.2.7 are done and on main. |
 | Time Series Walker | PRD-4.3 | `active` | none | none | v1 contract is PRD-4.3. WI-4.3.1 to WI-4.3.4 are done and on main. |
-| Daily Risk Investigation Orchestrator | PRD-5.1-v2 | `active` | PRD-5.1 | none | v2 defines the multi-walker investigation; v1 is archived and still governs the implemented start_daily_run flow. The live v2 run (WI-5.1.5 to WI-5.1.7) is on main but not exported. Saved results (WI-5.1.8) are not built. |
+| Daily Risk Investigation Orchestrator | PRD-5.1-v2 | `active` | PRD-5.1 | none | WI-5.1.5 through WI-5.1.8 implement the public v2 run and saved-result checks. The archived v1 contract still governs start_daily_run. |
 | Governance / Reporting Walker | none | `missing` | none | PRD-TBD-Governance-Reporting-Walker-v1 | Post-MVP (near-term). Typed handoff sufficient for MVP per PM decision 2026-04-19; the interpretive outputs it needs are on main (PRD-4.2-v2 Quant, PRD-4.3 Time Series), and the PRD is not yet authored. |
 
 ## In Progress
@@ -84,7 +84,7 @@ None recorded.
 
 ## Next Recommended Slices
 
-1. Deliver WI-5.1.8 (saved results, replay and public export) per PRD-5.1-v2 — Coding Agent.
+1. Prepare one supervised historical investigation, then assess ten dates. Agree scope, data access and handling before using any records.
 2. [Post-MVP] Author Governance / Reporting Walker v1 PRD. The interpretive implementations it needs are on main (PRD-4.2-v2 Quant, PRD-4.3 Time Series).
 3. [Post-MVP near-term priority] Author production integration PRD for live-data and database persistence.
 
@@ -138,3 +138,4 @@ None — all open questions have been closed.
 - 2026-12-27: WI-1.1.14 is done. PR #231 merged as c0db171; an invalid container in a risk pack now raises ValueError. WI-5.1.6 is done. PR #232 merged as 9f70f7e and added the v2 contracts, run identity and routing policy, which no run uses yet. WI-5.1.7 is ready. WI-5.1.8 is blocked by WI-5.1.7 and by the repository owner's open question on saved runs.
 - 2026-12-27: WI-5.1.7 is done. PR #234 merged as bc04e53. The v2 daily run now works with both analytical walkers but is not exported, and saved results are not built. WI-5.1.8 is blocked by the repository owner's open question on saved runs.
 - 2026-12-29: WI-5.1.8 is ready. The PM reads the owner's reply as Option A in PRD-5.1-v2. An older walker version in a saved manifest is accepted only if that walker returned no result in the run.
+- 2026-12-29: WI-5.1.8 adds saved-result validation, replay tests and the public v2 API. The fixture-backed MVP now has a typed handoff under DECISION-MVP-01 and DECISION-MVP-02.

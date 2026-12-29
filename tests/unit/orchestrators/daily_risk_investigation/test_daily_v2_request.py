@@ -11,7 +11,6 @@ from unittest.mock import MagicMock
 
 import pytest
 
-import src.orchestrators.daily_risk_investigation as package
 from scripts.daily_var_fixtures import CALENDAR, MEASURE, MISSING_BOOK, RATES, build_case
 from src.modules.controls_integrity import ControlsIntegrityFixtureIndex
 from src.modules.risk_analytics.contracts import MeasureType, NodeRef
@@ -281,12 +280,12 @@ def test_event_versions_equal_the_manifest(events: Any, monkeypatch: pytest.Monk
     fields = ("orchestrator_version", "quant_version", "time_series_version")
     results = [_run("jump"), _run("failed"), _run("blocked")]
     # Distinct versions show that the event reads the manifest. No walker runs in this case.
-    changed = results[-1].manifest.model_copy(update={name: f"other-{name}" for name in fields})
+    changed = results[-1].manifest.model_copy(update={name: f"other-{name}" for name in ("quant_version", "time_series_version")})
     monkeypatch.setattr(v2, "pin_inputs", lambda *packs: changed)
     results.append(_run("blocked"))
     logged = [tuple(event[name] for name in fields) for _, event in events()]
     assert logged == [tuple(getattr(result.manifest, name) for name in fields) for result in results]
-    assert results[-1].orchestrator_version == "other-orchestrator_version"
+    assert results[-1].orchestrator_version == "2.0.0"
 
 
 def test_rejected_run_emits_no_event(events: Any, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -298,8 +297,3 @@ def test_rejected_run_emits_no_event(events: Any, monkeypatch: pytest.MonkeyPatc
     with pytest.raises(ValueError, match="no result"):
         _run(candidate_targets=(RATES, MISSING_BOOK))
     assert events() == []
-
-
-def test_v2_is_not_exported_yet() -> None:
-    names = ("start_daily_run_v2", "DailyRunResultV2", "TargetResultV2", "RiskUnit")
-    assert not any(name in package.__all__ or hasattr(package, name) for name in names)

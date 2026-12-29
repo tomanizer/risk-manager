@@ -5,7 +5,7 @@
 - **PRD ID:** PRD-5.1-v2
 - **Title:** Daily Risk Investigation Orchestrator v2, multi-walker investigation of a daily VaR move
 - **Phase:** Phase 2
-- **Status:** Ready for implementation. WI-5.1.5 is on `main` (PR #222). The repository owner approved the three-part split of the v2 run on 2026-12-27. WI-5.1.6 (contracts, identity and routing policy) is on `main` (PR #232). WI-5.1.7 (live run) is on `main` (PR #234). The v2 run works but is not exported from the package. WI-5.1.8 (saved results, replay and public export) is ready for implementation.
+- **Status:** Implemented. WI-5.1.5 is on `main` (PR #222). The repository owner approved the three-part split of the v2 run on 2026-12-27. WI-5.1.6 (contracts, identity and routing policy) is on `main` (PR #232). WI-5.1.7 (live run) is on `main` (PR #234). WI-5.1.8 adds saved-result validation, replay tests and the public v2 API.
 - **Layer:** Orchestrator
 - **Primary owner:** Technical Owner, Daily Risk Investigation
 - **Process owner:** Market Risk Process Owner
@@ -528,7 +528,7 @@ Beyond the synthetic cases, cover these with test-local packs:
 1. WI-5.1.5 builds the synthetic packs, their documentation and tests. It can start as soon as this PRD is accepted.
 2. WI-5.1.6 adds the v2 result types, the manifest and run ID, the pure routing rules and the checks on one target's evidence. It starts only after WI-5.1.5 and every contract it needs from "Dependencies and sequencing" are on `main`.
 3. WI-5.1.7 adds `start_daily_run_v2` for live inputs: request checks, the control gate, retrieval, walker calls, final profile checks and telemetry. It is on `main` (PR #234).
-4. WI-5.1.8 adds the run-level and saved-result checks, replay in a new process, the public exports and the adoption matrix note. It is ready to start.
+4. WI-5.1.8 adds the run-level and saved-result checks, replay in a new process, the public exports and the adoption matrix note.
 
 Each slice is one PR. No v2 name is exported from the package before WI-5.1.8.
 
