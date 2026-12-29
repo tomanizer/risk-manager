@@ -93,12 +93,12 @@ module_dashboards:
           - shared evidence refs
           - replay and validation coverage
           - control input validation and validate_assessment (WI-2.1.7)
-        missing_for_mvp:
-          - none
+          - rejection of contradictory control rows and validation of saved degradation status (WI-2.1.8)
+        missing_for_mvp: []
         missing_prds: []
         needs_new_prd_version: false
         next_version_reason: ""
-        next_slice: Deliver WI-2.1.8 to reject contradictory control rows and validate saved assessment status.
+        next_slice: No remaining MVP work for control input validation.
       - component_ref: WALKER-DATA-CONTROLLER
         layer: walker
         current_state: implemented
@@ -197,7 +197,7 @@ module_dashboards:
         status: active
         supersedes: ""
         next_needed_prd: ""
-        why: WI-2.1.7 added control input validation. WI-2.1.8 tightens the degradation rule under the same PRD and is ready for implementation.
+        why: WI-2.1.8 rejects a degradation code on an unflagged source row. An assessment carrying the code must be DEGRADED, even without a fixture index.
       - capability: Data Controller Walker
         active_prd: PRD-4.1
         status: active
@@ -348,8 +348,7 @@ components:
       mvp_relevance:
         - MODULE-1-VAR
       missing_for_mvp: []
-      next_recommended_slices:
-        - Deliver WI-2.1.8 to reject contradictory control rows and validate saved assessment status.
+      next_recommended_slices: []
       sub_components:
         - name: contracts
           path: src/modules/controls_integrity/contracts/

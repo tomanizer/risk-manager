@@ -364,8 +364,9 @@ def test_reason_codes_sorted_and_deduplicated(risk_index, controls_index, monkey
             return base_row.model_copy(
                 update={
                     "check_state": CheckState.WARN,
-                    "reason_codes": (code, ReasonCode.CONTROL_ROW_DEGRADED),
+                    "reason_codes": tuple(sorted((code, ReasonCode.CONTROL_ROW_DEGRADED), key=lambda reason: reason.value)),
                     "evidence_refs": refs,
+                    "is_row_degraded": True,
                 }
             )
         return orig(nr, mt, dd, snapshot_id, ct)
@@ -492,17 +493,18 @@ def _assert_valid_in_both_modes(result, index):
     assert result.model_dump_json() == before
 
 
-@pytest.fixture
-def invalid_default_pack(tmp_path, monkeypatch):
-    """Point the default controls pack at one mismatched reason code, without leaking the cache."""
+@pytest.fixture(params=[("RECONCILIATION_WARN", "inconsistent"), ("CONTROL_ROW_DEGRADED", "is_row_degraded")], ids=["wrong_state", "false_flag"])
+def invalid_default_pack(tmp_path, monkeypatch, request):
+    """Point the default controls pack at one invalid row, without leaking the cache."""
+    code, error = request.param
     data = _pack_data()
     row = next(r for s in data["snapshots"] for r in s["rows"] if r["check_state"] == "FAIL")
-    row["reason_codes"] = ["RECONCILIATION_WARN"]
+    row.update(reason_codes=[code], is_row_degraded=False)
     path = tmp_path / "invalid_controls.json"
     path.write_text(json.dumps(data), encoding="utf-8")
     monkeypatch.setenv(FIXTURE_PATH_ENV_VAR, str(path))
     _default_controls_fixture_index.cache_clear()
-    yield
+    yield error
     _default_controls_fixture_index.cache_clear()
 
 
@@ -525,7 +527,7 @@ def test_invalid_default_pack_raises_before_any_other_outcome(node, day, snapsho
         outcome = get_integrity_assessment(*request, controls_fixture_index=controls_index)
         assert (outcome.status_code if isinstance(outcome, ServiceError) else outcome.assessment_status) == valid_pack_outcome
 
-    with pytest.raises(ValueError, match="inconsistent"):
+    with pytest.raises(ValueError, match=invalid_default_pack):
         get_integrity_assessment(*request)
 
 
@@ -558,20 +560,28 @@ def test_late_evidence_is_omitted_and_usable_evidence_kept(state, code):
 
 
 @pytest.mark.parametrize("state", ["WARN", "FAIL"])
-def test_degraded_code_without_flag_does_not_degrade_assessment(state):
-    """Deliberate current behaviour: the source flag, not the code, determines degradation."""
-    codes = ["CONTROL_ROW_DEGRADED", f"RECONCILIATION_{state}"]
-    index = _index_with_reconciliation(check_state=state, reason_codes=codes, evidence_refs=[USABLE_REF], is_row_degraded=False)
+@pytest.mark.parametrize("flag", [False, True], ids=["clean", "degraded"])
+def test_saved_status_follows_degraded_reason_with_complete_evidence(state, flag):
+    codes = [f"RECONCILIATION_{state}"]
+    if flag:
+        codes.insert(0, "CONTROL_ROW_DEGRADED")
+    index = _index_with_reconciliation(check_state=state, reason_codes=codes, evidence_refs=[USABLE_REF], is_row_degraded=flag)
     result, check = _assess_reconciliation(index)
-    assert result.assessment_status == AssessmentStatus.OK
-    assert check.reason_codes == tuple(ReasonCode(code) for code in codes)
-
-    validate_assessment(result, controls_fixture_index=index)
-    degraded = result.model_copy(update={"assessment_status": AssessmentStatus.DEGRADED})
-    for accepted in (result, degraded):
-        validate_assessment(accepted)
-    with pytest.raises(ValueError, match="pinned records"):
-        validate_assessment(degraded, controls_fixture_index=index)
+    expected_codes = tuple(ReasonCode(code) for code in codes)
+    assert check.check_state == state
+    assert check.reason_codes == expected_codes
+    assert [ref.evidence_id for ref in check.evidence_refs] == ["USABLE"]
+    assert result.trust_state == (TrustState.BLOCKED if state == "FAIL" else TrustState.CAUTION)
+    assert result.blocking_reason_codes == (expected_codes if state == "FAIL" else ())
+    assert result.cautionary_reason_codes == (expected_codes if state == "WARN" else ())
+    assert result.assessment_status == (AssessmentStatus.DEGRADED if flag else AssessmentStatus.OK)
+    saved = IntegrityAssessment.model_validate_json(result.model_dump_json())
+    _assert_valid_in_both_modes(saved, index)
+    wrong_status = AssessmentStatus.OK if flag else AssessmentStatus.DEGRADED
+    changed = saved.model_copy(update={"assessment_status": wrong_status})
+    for source in (None, index):
+        with pytest.raises(ValueError, match="control assessment"):
+            validate_assessment(changed, controls_fixture_index=source)
 
 
 @pytest.mark.parametrize("state", ["WARN", "FAIL", "UNKNOWN"])
@@ -597,7 +607,9 @@ def test_validate_accepts_missing_required_check():
 @pytest.mark.parametrize(
     ("state", "codes", "refs"),
     [
+        ("WARN", ["EVIDENCE_REF_MISSING", "RECONCILIATION_WARN"], []),
         ("FAIL", ["EVIDENCE_REF_MISSING", "RECONCILIATION_FAIL"], []),
+        ("UNKNOWN", ["CHECK_RESULT_MISSING"], [USABLE_REF]),
         ("WARN", ["CONTROL_ROW_DEGRADED", "EVIDENCE_REF_MISSING", "RECONCILIATION_WARN"], []),
         ("FAIL", ["CONTROL_ROW_DEGRADED", "EVIDENCE_REF_MISSING", "RECONCILIATION_FAIL"], []),
         ("UNKNOWN", ["CONTROL_ROW_DEGRADED", "EVIDENCE_REF_MISSING"], []),
@@ -606,7 +618,9 @@ def test_validate_accepts_missing_required_check():
         ("UNKNOWN", ["CONTROL_ROW_DEGRADED"], [USABLE_REF]),
     ],
     ids=[
+        "warn_missing_evidence",
         "fail_missing_evidence",
+        "unknown_with_evidence",
         "warn_degraded_missing_evidence",
         "fail_degraded_missing_evidence",
         "unknown_degraded_missing_evidence",
@@ -615,9 +629,7 @@ def test_validate_accepts_missing_required_check():
     ],
 )
 def test_missing_evidence_reason_requires_degraded_status(state, codes, refs):
-    """The ambiguous degraded-row code must not excuse a saved OK that the checks already rule out."""
-    # The source flag stays false, so only the check's state and codes can require DEGRADED.
-    index = _index_with_reconciliation(check_state=state, reason_codes=codes, evidence_refs=refs, is_row_degraded=False)
+    index = _index_with_reconciliation(check_state=state, reason_codes=codes, evidence_refs=refs, is_row_degraded="CONTROL_ROW_DEGRADED" in codes)
     result, check = _assess_reconciliation(index)
     assert (check.check_state, check.reason_codes) == (state, tuple(ReasonCode(code) for code in codes))
     assert result.assessment_status == AssessmentStatus.DEGRADED

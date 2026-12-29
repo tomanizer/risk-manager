@@ -337,12 +337,13 @@ class NormalizedControlRecordCheckSemanticsTest(unittest.TestCase):
         self.assertEqual(record.evidence_refs, ())
 
     def test_unknown_empty_evidence_requires_explanatory_reason(self) -> None:
-        with self.assertRaises(ValidationError):
+        with self.assertRaisesRegex(ValidationError, "evidence_refs"):
             NormalizedControlRecord(
                 **_base_normalized_kwargs(
                     check_state=CheckState.UNKNOWN,
                     reason_codes=(ReasonCode.CONTROL_ROW_DEGRADED,),
                     evidence_refs=(),
+                    is_row_degraded=True,
                 )
             )
 
@@ -387,6 +388,7 @@ class NormalizedControlRecordCheckSemanticsTest(unittest.TestCase):
                     ReasonCode.COMPLETENESS_WARN,
                 ),
                 evidence_refs=(make_evidence_ref(),),
+                is_row_degraded=True,
             )
         )
         self.assertEqual(

@@ -111,6 +111,8 @@ class NormalizedControlRecord(BaseModel):
             raise ValueError("snapshot_id must be non-empty")
         if self.is_row_degraded and self.check_state == CheckState.PASS:
             raise ValueError("is_row_degraded must be false when check_state is PASS")
+        if ReasonCode.CONTROL_ROW_DEGRADED in self.reason_codes and not self.is_row_degraded:
+            raise ValueError("CONTROL_ROW_DEGRADED requires is_row_degraded to be true")
         _validate_check_state_reason_evidence(self.check_type, self.check_state, self.reason_codes, self.evidence_refs)
         return self
 
