@@ -2,7 +2,7 @@
 
 ## Status
 
-**IN PROGRESS** - Slice C adds saved results, replay and public export to the v2 daily run. The repository owner approved the split on 2026-12-27. WI-5.1.5 to WI-5.1.7 are done. The PM recorded Option A in PRD-5.1-v2 on 2026-12-29. No blockers remain.
+**DONE** - Slice C adds saved results, replay and public export to the v2 daily run. The repository owner approved the split on 2026-12-27. WI-5.1.5 to WI-5.1.7 are done. The PM recorded Option A in PRD-5.1-v2 on 2026-12-29. No blockers remain.
 
 ## Linked PRD
 
