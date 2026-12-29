@@ -43,7 +43,7 @@ Deliver a replayable, deterministic, explainable daily VaR investigation workflo
 | Capability | Layer | Current State | Implemented Now | Missing For MVP | Missing PRD | Needs New PRD Version? | Reason | Next Slice |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Risk Analytics | module | `implemented` | get_risk_summary<br>get_risk_delta<br>get_risk_history<br>get_risk_change_profile<br>fixture loader and business-day resolver<br>source observation validation (WI-1.1.12, WI-1.1.14)<br>profile calendar window, and live and saved profile history checks (WI-1.1.13) | none | none | `no` | none | No MVP gap. Production data integration is post-MVP (PM decision 2026-04-19 — DECISION-MVP-01). |
-| Controls Integrity | module | `implemented` | IntegrityAssessment service<br>shared evidence refs<br>replay and validation coverage<br>control input validation and validate_assessment (WI-2.1.7) | none | none | `no` | none | Deliver WI-2.1.8 to reject contradictory control rows and validate saved assessment status. |
+| Controls Integrity | module | `implemented` | IntegrityAssessment service<br>shared evidence refs<br>replay and validation coverage<br>control input validation and validate_assessment (WI-2.1.7)<br>rejection of contradictory control rows and validation of saved degradation status (WI-2.1.8) | none | none | `no` | none | No remaining MVP work for control input validation. |
 | Data Controller Walker | walker | `implemented` | assess_integrity delegate<br>walker telemetry | none | none | `no` | none | Keep stable unless downstream consumers require richer walker-owned output. |
 | Quant Walker | walker | `implemented` | summarize_change returning QuantInterpretation over get_risk_change_profile<br>validate_for_handoff consistency check<br>walker telemetry<br>replay-determinism tests | none | none | `no` | none | No MVP gap in the walker. The live v2 run (WI-5.1.7), not yet exported, is its first orchestrator consumer. |
 | Time Series Walker | walker | `implemented` | assess_time_series returning TimeSeriesAssessment over get_risk_change_profile<br>validate_for_handoff consistency check<br>walker telemetry<br>replay-determinism tests | none | none | `no` | none | No MVP gap in the walker. The live v2 run (WI-5.1.7), not yet exported, is its first orchestrator consumer. |
@@ -71,7 +71,7 @@ The following items are explicitly not required for Module 1 MVP:
 | Capability | Active PRD | Status | Supersedes | Next Needed PRD | Why |
 | --- | --- | --- | --- | --- | --- |
 | Risk Analytics | PRD-1.1-v2 | `active` | PRD-1.1-v1 | none | Current deterministic bounded scope is stable. WI-1.1.12 and WI-1.1.13 added input and history checks under the same PRD. |
-| Controls Integrity | PRD-2.1 | `active` | none | none | WI-2.1.7 added control input validation. WI-2.1.8 tightens the degradation rule under the same PRD and is ready for implementation. |
+| Controls Integrity | PRD-2.1 | `active` | none | none | WI-2.1.8 rejects a degradation code on an unflagged source row. An assessment carrying the code must be DEGRADED, even without a fixture index. |
 | Data Controller Walker | PRD-4.1 | `active` | none | none | v1 delegate is sufficient for the current trust-gate role. |
 | Quant Walker | PRD-4.2-v2 | `active` | PRD-4.2 | none | v2 defines interpretive QuantInterpretation output; v1 is archived. WI-4.2.4 to WI-4.2.7 are done and on main. |
 | Time Series Walker | PRD-4.3 | `active` | none | none | v1 contract is PRD-4.3. WI-4.3.1 to WI-4.3.4 are done and on main. |

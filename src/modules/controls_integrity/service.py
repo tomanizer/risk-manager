@@ -233,21 +233,15 @@ def _blocking_and_cautionary_codes(
     )
 
 
-def _assessment_status_from_checks(
-    checks: tuple[ControlCheckResult, ...],
-    records: tuple[NormalizedControlRecord | None, ...],
-) -> AssessmentStatus:
-    """PRD-2.1 rules 6–7 and interaction table."""
-    for c in checks:
-        if c.check_state == CheckState.UNKNOWN:
+def _assessment_status_from_checks(checks: tuple[ControlCheckResult, ...]) -> AssessmentStatus:
+    """Every degraded row carries CONTROL_ROW_DEGRADED on its returned check (PRD-2.1 rules 6–8)."""
+    for check in checks:
+        if (
+            check.check_state == CheckState.UNKNOWN
+            or ReasonCode.EVIDENCE_REF_MISSING in check.reason_codes
+            or ReasonCode.CONTROL_ROW_DEGRADED in check.reason_codes
+        ):
             return AssessmentStatus.DEGRADED
-        if ReasonCode.EVIDENCE_REF_MISSING in c.reason_codes:
-            return AssessmentStatus.DEGRADED
-
-    for rec in records:
-        if rec is not None and rec.is_row_degraded:
-            return AssessmentStatus.DEGRADED
-
     return AssessmentStatus.OK
 
 
@@ -277,13 +271,10 @@ def validate_assessment(assessment: IntegrityAssessment, *, controls_fixture_ind
     ):
         raise ValueError("control assessment contradicts its checks or assessment date")
 
+    required_status = _assessment_status_from_checks(checks)
     index = controls_fixture_index
     if index is None:
-        # A saved check carries reasons but no source is_row_degraded flag.
-        # A supplied CONTROL_ROW_DEGRADED code alone cannot establish that flag.
-        required = _assessment_status_from_checks(checks, ())
-        ambiguous = required == AssessmentStatus.OK and any(ReasonCode.CONTROL_ROW_DEGRADED in c.reason_codes for c in checks)
-        if not ambiguous and assessment.assessment_status != required:
+        if assessment.assessment_status != required_status:
             raise ValueError("control assessment status contradicts its checks")
         return
 
@@ -296,11 +287,7 @@ def validate_assessment(assessment: IntegrityAssessment, *, controls_fixture_ind
     ):
         raise ValueError("control assessment does not match the pinned snapshot")
     records = _records_for_target(index, assessment.node_ref, assessment.measure_type, day, assessment.snapshot_id)
-    if (
-        not any(records)
-        or _checks_for_target(records, day) != checks
-        or assessment.assessment_status != _assessment_status_from_checks(checks, records)
-    ):
+    if not any(records) or _checks_for_target(records, day) != checks or assessment.assessment_status != required_status:
         raise ValueError("control assessment does not match the pinned records")
 
 
@@ -395,7 +382,7 @@ def get_integrity_assessment(
     trust_state = _aggregate_trust_state(check_results)
     false_signal_risk = _false_signal_risk(trust_state)
     blocking_codes, cautionary_codes = _blocking_and_cautionary_codes(check_results)
-    assessment_status = _assessment_status_from_checks(check_results, records_tuple)
+    assessment_status = _assessment_status_from_checks(check_results)
 
     fail_n = sum(1 for c in check_results if c.check_state == CheckState.FAIL)
     warn_n = sum(1 for c in check_results if c.check_state == CheckState.WARN)

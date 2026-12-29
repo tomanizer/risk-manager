@@ -196,6 +196,10 @@
         "properties": { "reason_codes": { "minItems": 1 } },
         "allOf": [
           {
+            "if": { "properties": { "reason_codes": { "contains": { "const": "CONTROL_ROW_DEGRADED" } } } },
+            "then": { "properties": { "is_row_degraded": { "const": true } } }
+          },
+          {
             "if": { "properties": { "reason_codes": { "contains": { "pattern": "^FRESHNESS_" } } } },
             "then": { "properties": { "check_type": { "const": "FRESHNESS" } } }
           },

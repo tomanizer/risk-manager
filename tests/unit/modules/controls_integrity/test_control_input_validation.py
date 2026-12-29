@@ -89,7 +89,7 @@ def test_pass_cannot_be_degraded_or_carry_reasons_or_evidence(controls, contradi
 @pytest.mark.parametrize("reason", ["EVIDENCE_REF_MISSING", "CHECK_RESULT_MISSING", "CONTROL_ROW_DEGRADED"])
 def test_missing_evidence_exceptions_are_explicit(controls, state, reason):
     data, row, validator = controls
-    row.update(check_state=state, reason_codes=[reason], evidence_refs=[])
+    row.update(check_state=state, reason_codes=[reason], evidence_refs=[], is_row_degraded=reason == "CONTROL_ROW_DEGRADED")
     allowed = reason == "EVIDENCE_REF_MISSING" or (state == "UNKNOWN" and reason == "CHECK_RESULT_MISSING")
     assert validator.is_valid(data) == allowed
     if allowed:
@@ -286,6 +286,7 @@ def test_python_input_accepts_lists_and_tuples(controls, container):
 @pytest.mark.parametrize("model", [NormalizedControlRecord, ControlCheckResult])
 def test_non_dict_mapping_gets_the_same_reason_code_rules(controls, model):
     _, row, _ = controls
+    row["is_row_degraded"] = True
     values = row if model is NormalizedControlRecord else _check_result_input(row)
     values["reason_codes"] = {"RECONCILIATION_FAIL"}
     with pytest.raises(ValidationError, match="reason_codes"):
@@ -297,6 +298,7 @@ def test_non_dict_mapping_gets_the_same_reason_code_rules(controls, model):
 
 def test_duplicate_and_unsorted_reasons_are_normalized(controls, tmp_path):
     data, row, validator = controls
+    row["is_row_degraded"] = True
     row["reason_codes"] = ["RECONCILIATION_FAIL", "CONTROL_ROW_DEGRADED", "RECONCILIATION_FAIL"]
     validator.validate(data)
     checks = [NormalizedControlRecord(**row), ControlCheckResult(**_check_result_input(row))]
@@ -306,11 +308,13 @@ def test_duplicate_and_unsorted_reasons_are_normalized(controls, tmp_path):
         assert check.reason_codes == (ReasonCode.CONTROL_ROW_DEGRADED, ReasonCode.RECONCILIATION_FAIL)
 
 
+@pytest.mark.parametrize("flag", [False, True])
 @pytest.mark.parametrize("state", ["WARN", "FAIL", "UNKNOWN"])
 @pytest.mark.parametrize("check_type", [kind.value for kind in CheckType])
-def test_schema_and_models_agree_on_every_reason_code(controls, check_type, state):
+def test_schema_and_models_agree_on_every_reason_code(controls, check_type, state, flag):
     data, row, validator = controls
     data["snapshots"][0]["rows"] = [row]
+    row["is_row_degraded"] = flag
     evidence = row["evidence_refs"]
     own = "CHECK_RESULT_MISSING" if state == "UNKNOWN" else f"{check_type}_{state}"
     permitted = {own, "CONTROL_ROW_DEGRADED", "EVIDENCE_REF_MISSING"}
@@ -320,7 +324,8 @@ def test_schema_and_models_agree_on_every_reason_code(controls, check_type, stat
         for codes in ([code], [own, code]):
             for refs in (evidence, []):
                 row.update(check_type=check_type, check_state=state, reason_codes=codes, evidence_refs=refs)
-                expected = set(codes) <= permitted and bool(refs or evidence_optional & set(codes))
+                valid_result = set(codes) <= permitted and bool(refs or evidence_optional & set(codes))
+                valid_row = valid_result and (flag or "CONTROL_ROW_DEGRADED" not in codes)
                 actual = [validator.is_valid(data)]
                 for model, values in ((NormalizedControlRecord, row), (ControlCheckResult, _check_result_input(row))):
                     try:
@@ -329,7 +334,111 @@ def test_schema_and_models_agree_on_every_reason_code(controls, check_type, stat
                         actual.append(False)
                     else:
                         actual.append(True)
-                assert actual == [expected] * 3, (check_type, state, codes, refs)
+                assert actual == [valid_row, valid_row, valid_result], (check_type, state, codes, refs, flag)
+
+
+@pytest.mark.parametrize("state", ["WARN", "FAIL", "UNKNOWN"])
+@pytest.mark.parametrize("mixed", [False, True], ids=["alone", "mixed"])
+@pytest.mark.parametrize("count", [1, 2], ids=["single", "repeated"])
+def test_degraded_reason_requires_a_true_source_flag(controls, tmp_path, state, mixed, count):
+    data, row, validator = controls
+    codes = ["CONTROL_ROW_DEGRADED"] * count
+    if mixed:
+        codes.insert(0, "CHECK_RESULT_MISSING" if state == "UNKNOWN" else f"RECONCILIATION_{state}")
+    row.update(check_state=state, reason_codes=codes, is_row_degraded=False)
+    assert row["evidence_refs"]
+    _assert_serialized_pack_rejected(data, validator, tmp_path, "is_row_degraded")
+    with pytest.raises(ValidationError, match="is_row_degraded"):
+        NormalizedControlRecord(**row)
+    del row["is_row_degraded"]
+    with pytest.raises(ValidationError, match="is_row_degraded"):
+        NormalizedControlRecord(**row)
+
+    row["is_row_degraded"] = True
+    validator.validate(data)
+    record = NormalizedControlRecord(**row)
+    assert ControlCheckResult(**_check_result_input(row)).reason_codes == record.reason_codes
+    for pack in (ControlsIntegrityFixturePack.model_validate(data), _load(data, tmp_path)):
+        assert record in pack.build_index().pack.snapshots[0].rows
+
+
+@pytest.mark.parametrize("state", ["WARN", "FAIL", "UNKNOWN"])
+@pytest.mark.parametrize("mixed", [False, True], ids=["alone", "mixed"])
+def test_pack_and_index_reject_degraded_reason_in_unflagged_typed_copy(controls, state, mixed):
+    data, row, _ = controls
+    codes = ["CONTROL_ROW_DEGRADED"]
+    if mixed:
+        codes.append("CHECK_RESULT_MISSING" if state == "UNKNOWN" else f"RECONCILIATION_{state}")
+    row.update(check_state=state, reason_codes=sorted(codes), is_row_degraded=True)
+    data["snapshots"][0]["rows"] = [row]
+    pack = ControlsIntegrityFixturePack.model_validate(data)
+    snapshot = pack.snapshots[0]
+    pack.build_index()
+    unflagged = snapshot.rows[0].model_copy(update={"is_row_degraded": False})
+    copied = snapshot.model_copy(update={"rows": (unflagged,)})
+    with pytest.raises(ValidationError, match="is_row_degraded"):
+        ControlsIntegrityFixturePack.model_validate({**data, "snapshots": [{**data["snapshots"][0], "rows": [unflagged]}]})
+    with pytest.raises(ValidationError, match="is_row_degraded"):
+        ControlsIntegrityFixturePack.model_validate({**data, "snapshots": (copied,)})
+    unsafe = pack.model_copy(update={"snapshots": (copied,)})
+    with pytest.raises(ValidationError, match="is_row_degraded"):
+        ControlsIntegrityFixturePack.model_validate(unsafe)
+    _assert_index_rejects(unsafe)
+
+
+def _assert_revalidation_and_index_reject(value):
+    # A rejected first lookup must not exhaust a source and turn a retry into an empty index.
+    for _ in range(2):
+        with pytest.raises(ValueError):
+            ControlsIntegrityFixturePack.model_validate(value).build_index()
+        with pytest.raises(ValueError):
+            ControlsIntegrityFixtureIndex(ControlsIntegrityFixturePack.model_validate(value))
+
+
+@pytest.mark.parametrize("container", [iter, list, set], ids=["iterator", "list", "set"])
+@pytest.mark.parametrize("contradictory", [False, True], ids=["valid_rows", "contradictory_row"])
+@pytest.mark.parametrize("nested", [False, True], ids=["typed_pack", "snapshot_in_mapping"])
+def test_revalidation_does_not_consume_or_coerce_copied_rows(controls, container, contradictory, nested):
+    data, _, _ = controls
+    pack = ControlsIntegrityFixturePack.model_validate(data)
+    if contradictory:
+        pack = _replace_failed_row(pack, {"reason_codes": (ReasonCode.CONTROL_ROW_DEGRADED,), "is_row_degraded": False})
+    snapshot = pack.snapshots[0]
+    rows = container(snapshot.rows)
+    copied = snapshot.model_copy(update={"rows": rows})
+    unsafe = pack.model_copy(update={"snapshots": (copied,)})
+    _assert_index_rejects(unsafe)
+    _assert_revalidation_and_index_reject({**data, "snapshots": [copied]} if nested else unsafe)
+    if container is iter:
+        assert tuple(rows) == snapshot.rows
+
+
+@pytest.mark.parametrize("field", ["calendar", "snapshots", "service_version"])
+def test_revalidation_does_not_repair_typed_pack_fields(controls, field):
+    pack = ControlsIntegrityFixturePack.model_validate(controls[0])
+    value = pack.service_version.encode() if field == "service_version" else list(getattr(pack, field))
+    unsafe = pack.model_copy(update={field: value})
+    _assert_index_rejects(unsafe)
+    _assert_revalidation_and_index_reject(unsafe)
+
+
+def test_typed_row_in_snapshot_mapping_keeps_its_reason_iterator_on_rejection(controls):
+    data, row, _ = controls
+    record = NormalizedControlRecord(**row)
+    reasons = iter(record.reason_codes)
+    data["snapshots"][0]["rows"] = [record.model_copy(update={"reason_codes": reasons})]
+    _assert_revalidation_and_index_reject(data)
+    assert tuple(reasons) == record.reason_codes
+
+
+def test_valid_serialized_and_typed_packs_keep_all_rows_on_retry(controls):
+    data, _, _ = controls
+    pack = ControlsIntegrityFixturePack.model_validate_json(json.dumps(data))
+    assert len(pack.snapshots[0].rows) == 5
+    typed_rows = {**data["snapshots"][0], "rows": list(pack.snapshots[0].rows)}
+    for source in (data, {**data, "snapshots": [typed_rows]}, {**data, "snapshots": list(pack.snapshots)}, pack):
+        assert ControlsIntegrityFixturePack.model_validate(source).build_index().pack == pack
+        assert ControlsIntegrityFixtureIndex(ControlsIntegrityFixturePack.model_validate(source)).pack == pack
 
 
 @pytest.mark.parametrize(
@@ -389,7 +498,8 @@ def test_typed_record_still_strips_snapshot_id(controls):
     [
         {"reason_codes": (ReasonCode.LINEAGE_FAIL,)},
         {"check_state": CheckState.PASS},
-        {"reason_codes": (ReasonCode.RECONCILIATION_FAIL, ReasonCode.CONTROL_ROW_DEGRADED)},
+        {"is_row_degraded": True, "reason_codes": (ReasonCode.RECONCILIATION_FAIL, ReasonCode.CONTROL_ROW_DEGRADED)},
+        {"is_row_degraded": False, "reason_codes": (ReasonCode.CONTROL_ROW_DEGRADED, ReasonCode.RECONCILIATION_FAIL)},
         {"reason_codes": (ReasonCode.RECONCILIATION_FAIL, ReasonCode.RECONCILIATION_FAIL)},
         {"check_state": "FAIL"},
         {"check_type": "RECONCILIATION"},
@@ -403,6 +513,7 @@ def test_typed_record_still_strips_snapshot_id(controls):
         "mismatched_code",
         "failure_changed_to_pass",
         "unsorted_codes",
+        "unflagged_degraded_code",
         "duplicate_codes",
         "plain_string_state",
         "plain_string_check_type",
