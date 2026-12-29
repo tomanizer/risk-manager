@@ -101,7 +101,7 @@ module_dashboards:
         missing_prds: []
         needs_new_prd_version: false
         next_version_reason: ""
-        next_slice: No immediate MVP gap; extend only if new control families are required.
+        next_slice: Deliver WI-2.1.8 to reject contradictory control rows and validate saved assessment status.
       - component_ref: WALKER-DATA-CONTROLLER
         layer: walker
         current_state: implemented
@@ -205,7 +205,7 @@ module_dashboards:
         status: active
         supersedes: ""
         next_needed_prd: ""
-        why: Current bounded trust-assessment scope is stable. WI-2.1.7 added control input checks under the same PRD.
+        why: WI-2.1.7 added control input validation. WI-2.1.8 tightens the degradation rule under the same PRD and is ready for implementation.
       - capability: Data Controller Walker
         active_prd: PRD-4.1
         status: active
@@ -357,7 +357,7 @@ components:
         - MODULE-1-VAR
       missing_for_mvp: []
       next_recommended_slices:
-        - No immediate MVP gap; extend only if new control families are required.
+        - Deliver WI-2.1.8 to reject contradictory control rows and validate saved assessment status.
       sub_components:
         - name: contracts
           path: src/modules/controls_integrity/contracts/
