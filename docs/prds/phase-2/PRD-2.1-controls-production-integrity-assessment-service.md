@@ -157,10 +157,13 @@ Contradictory or incomplete control input must be rejected before any assessment
 | `reason_codes` and `evidence_refs` must be lists (or tuples in Python input). Null and bare strings are rejected. | Fixture schema, pack model, file loader and typed constructors |
 | `is_row_degraded` must be a Boolean. Null, `0` and `"false"` are rejected, not coerced. | Fixture schema, pack model, file loader and typed constructor |
 | A `PASS` with `is_row_degraded = true` is rejected, because a pass cannot carry the required `CONTROL_ROW_DEGRADED` reason. | Fixture schema and `NormalizedControlRecord` |
+| A row containing `CONTROL_ROW_DEGRADED` in `reason_codes` must have `is_row_degraded = true`. Reject a false flag even when other reasons are present. | Fixture schema, `NormalizedControlRecord`, pack model, file loader and index revalidation |
 | The `ControlCheckResult` reason and evidence rules, and business rule 11, apply in full. | Fixture schema, `NormalizedControlRecord` and `ControlCheckResult` |
 | `service_version`, `data_version`, `calendar_basis` and each snapshot and row `snapshot_id` must contain a non-whitespace character. | Fixture schema, pack model and file loader |
 | `service_version`, `data_version` and each snapshot and row `snapshot_id` are exact replay identifiers. Leading or trailing whitespace is rejected, not stripped. | Fixture schema, and serialized input given to the pack model or the file loader |
 | The complete typed pack is revalidated, without coercion, when the index is built. A pack that fails, or whose values would change under validation, is rejected before any lookup. This covers typed copies that bypassed construction-time validation. | `ControlsIntegrityFixtureIndex` constructor and `build_index()` |
+
+On 2026-12-29 the repository owner wrote “yes reject contradictory control rows”. The PM reads “reject contradictory control rows” as the one-way rule above. An otherwise valid degraded row may omit `CONTROL_ROW_DEGRADED`. The service then adds it to the check result.
 
 Direct construction of a typed `NormalizedControlRecord` keeps its defaults: empty `reason_codes`, empty `evidence_refs` and `is_row_degraded = false`. The explicit-field rule applies to serialized rows only. Typed `NormalizedControlRecord` and `IntegrityAssessment` constructors also keep their existing whitespace stripping, so the identifiers they hold are already exact.
 
@@ -389,11 +392,9 @@ Always require:
 - `trust_state`, `false_signal_risk`, `blocking_reason_codes` and `cautionary_reason_codes` exactly as business rules 4, 5, 9 and 10 derive them from the checks
 - `generated_at` equal to the service's deterministic v1 value, 18:00 UTC on `as_of_date`
 
-Without an index, check `assessment_status` as far as the saved checks establish it:
+Without an index, require `assessment_status = DEGRADED` if any check is `UNKNOWN` or carries `EVIDENCE_REF_MISSING` or `CONTROL_ROW_DEGRADED`. Otherwise require `OK`.
 
-- any `UNKNOWN` check or any `EVIDENCE_REF_MISSING` code requires `DEGRADED`
-- otherwise, if any check carries `CONTROL_ROW_DEGRADED`, accept `OK` or `DEGRADED`, because a saved check does not record the source `is_row_degraded` flag
-- otherwise require `OK`
+A saved check has no source flag, but a valid row can supply `CONTROL_ROW_DEGRADED` only when flagged, and the service adds the code to every flagged row that omits it. The code therefore establishes degradation even when all checks are resolved and evidence is complete.
 
 With an index, also require:
 
@@ -427,14 +428,15 @@ Interface rules:
    - `TRUSTED` -> `LOW`
 6. `assessment_status = OK` only when all required check results are resolved in the pinned control context and every non-pass result carries required evidence references.
 7. `assessment_status = DEGRADED` when the object is still returnable but any required check is `UNKNOWN`, any normalized control row is degraded, or any required evidence reference is missing.
-8. Missing required check results must use `CHECK_RESULT_MISSING`. Degraded normalized rows must include `CONTROL_ROW_DEGRADED`. Missing required evidence references must include `EVIDENCE_REF_MISSING` on the affected check result.
+8. Missing required check results must use `CHECK_RESULT_MISSING`. The service must include `CONTROL_ROW_DEGRADED` on the check result for each degraded normalized row, adding it if the row omits it. Missing required evidence references must include `EVIDENCE_REF_MISSING` on the affected check result.
 9. `blocking_reason_codes` must be the deduplicated lexicographically ordered union of reason codes from all `FAIL` check results.
 10. `cautionary_reason_codes` must be the deduplicated lexicographically ordered union of reason codes from all `WARN` and `UNKNOWN` check results.
 11. Check-specific warning and failure outcomes must use only the governed check-specific codes from the v1 vocabulary above. Every code in a list must be permitted, so one valid code does not excuse another:
     - `<CHECK_TYPE>_WARN` and `<CHECK_TYPE>_FAIL` are permitted only on a check of that type in that state. For example, a `RECONCILIATION` failure must not carry `FRESHNESS_FAIL` or `RECONCILIATION_WARN`.
     - `UNKNOWN` must not carry any check-specific warning or failure code.
     - `CHECK_RESULT_MISSING` is permitted only on `UNKNOWN`.
-    - `CONTROL_ROW_DEGRADED` and `EVIDENCE_REF_MISSING` are permitted on any non-pass state and satisfy the requirement for at least one reason. Only `EVIDENCE_REF_MISSING` permits empty evidence on `WARN` or `FAIL`.
+    - `CONTROL_ROW_DEGRADED` is permitted on any non-pass check result. On a normalized input row it requires `is_row_degraded = true`. It satisfies the requirement for at least one reason, but cannot excuse missing evidence.
+    - `EVIDENCE_REF_MISSING` is permitted on any non-pass state and satisfies the requirement for at least one reason. Only `EVIDENCE_REF_MISSING` permits empty evidence on `WARN` or `FAIL`.
 12. This service does not determine market causality, remediation priority, or governance closure.
 
 ## Trust-state and assessment-status interaction
@@ -528,8 +530,7 @@ Result:
 - affected checks retain their normalized check state, source reason codes and usable evidence
 - `assessment_status = DEGRADED`
 - include `CONTROL_ROW_DEGRADED`, adding it when the source row omits it
-- the source `is_row_degraded` flag determines degradation; a `CONTROL_ROW_DEGRADED` code without the flag does not by itself change `assessment_status`
-- a degraded `PASS` is invalid control input, not a returnable case
+- a degraded `PASS` or a row with `CONTROL_ROW_DEGRADED` and `is_row_degraded = false` is invalid control input and raises `ValueError` before assessment
 
 ### Case: evidence dated after the assessment
 
@@ -677,6 +678,8 @@ Minimum structured logging should include:
 - missing all control context
 - each serialized explicit field omitted, null or coerced, through both the pack model and the file loader
 - degraded `PASS`, `PASS` with reasons or evidence, and reasonless `WARN`, `FAIL` and `UNKNOWN` with evidence present
+- `CONTROL_ROW_DEGRADED` with a false flag on `WARN`, `FAIL` or `UNKNOWN`, alone or with another valid reason, at every input boundary
+- a saved check with `CONTROL_ROW_DEGRADED` and assessment status `OK`, even with complete evidence and no other cause of degradation, with and without an index
 - reason codes with the wrong check type or state, including in mixed lists, in the schema and both typed models
 - leading or trailing whitespace in `service_version`, `data_version`, a snapshot `snapshot_id` or a row `snapshot_id`, in the schema, pack model and file loader
 - blank pack and snapshot identifiers, and malformed typed copies at index construction
@@ -765,6 +768,10 @@ Recommended issue families:
 - `WI-2.1.4` degraded, negative, and replay validation
   - add unit and replay coverage for missing, unresolved, degraded, and scope-differentiated cases
   - target area: `tests/unit/`, `tests/replay/`
+
+- `WI-2.1.8` reject contradictory degradation claims after WI-2.1.7
+  - enforce the one-way input rule and require consistent saved assessment status in the controls module
+  - target the fixture schema, typed row and pack validation, service and controls unit tests
 
 Sequencing constraints:
 

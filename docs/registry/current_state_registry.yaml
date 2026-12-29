@@ -1,5 +1,5 @@
 version: 2
-last_updated: 2026-12-27
+last_updated: 2026-12-29
 # PM boundary decisions recorded inline; see closed_decisions at module dashboard level.
 
 module_dashboards:
@@ -29,7 +29,7 @@ module_dashboards:
       not exported from the package. The public daily run is still the single-walker v1 flow.
       Checks on saved v2 results (WI-5.1.8) are not built, and governance-ready narrative output beyond typed handoff is still missing.
     current_mvp_blockers:
-      - Saved results, replay and public export of the Daily Risk Investigation Orchestrator v2 run (PRD-5.1-v2; WI-5.1.8) are not built. The live run (WI-5.1.7) is on main but not exported. WI-5.1.8 is blocked by the repository owner's open question on saved runs.
+      - Saved results, replay and public export of the Daily Risk Investigation Orchestrator v2 run (PRD-5.1-v2; WI-5.1.8) are not built. The live run (WI-5.1.7) is on main but not exported. WI-5.1.8 is ready.
     not_required_for_mvp:
       - Market Context Walker
       - Critic / Challenge Walker
@@ -101,7 +101,7 @@ module_dashboards:
         missing_prds: []
         needs_new_prd_version: false
         next_version_reason: ""
-        next_slice: No immediate MVP gap; extend only if new control families are required.
+        next_slice: Deliver WI-2.1.8 to reject contradictory control rows and validate saved assessment status.
       - component_ref: WALKER-DATA-CONTROLLER
         layer: walker
         current_state: implemented
@@ -162,7 +162,7 @@ module_dashboards:
           WI-5.1.7) is on main but not exported. Saved results, replay and public export
           (WI-5.1.8) are not built.
         next_slice: >-
-          Repository owner answers the open question in PRD-5.1-v2. It is the only blocker of WI-5.1.8 (saved results, replay and public export).
+          Deliver WI-5.1.8 (saved results, replay and public export) per PRD-5.1-v2.
       - component_ref: WALKER-GOVERNANCE-REPORTING
         layer: walker
         current_state: not_started
@@ -205,7 +205,7 @@ module_dashboards:
         status: active
         supersedes: ""
         next_needed_prd: ""
-        why: Current bounded trust-assessment scope is stable. WI-2.1.7 added control input checks under the same PRD.
+        why: WI-2.1.7 added control input validation. WI-2.1.8 tightens the degradation rule under the same PRD and is ready for implementation.
       - capability: Data Controller Walker
         active_prd: PRD-4.1
         status: active
@@ -247,8 +247,7 @@ module_dashboards:
           Series), and the PRD is not yet authored.
     in_progress_items: []
     next_recommended_slices:
-      - "Decide the open question in PRD-5.1-v2 on saved runs that name an older walker version — repository owner. It is the only blocker of WI-5.1.8."
-      - "Then deliver WI-5.1.8 (saved results, replay and public export) per PRD-5.1-v2 — Coding Agent."
+      - "Deliver WI-5.1.8 (saved results, replay and public export) per PRD-5.1-v2 — Coding Agent."
       - "[Post-MVP] Author Governance / Reporting Walker v1 PRD. The interpretive implementations it needs are on main (PRD-4.2-v2 Quant, PRD-4.3 Time Series)."
       - "[Post-MVP near-term priority] Author production integration PRD for live-data and database persistence."
     post_mvp_enhancements:
@@ -258,8 +257,7 @@ module_dashboards:
       - Critic / Challenge Walker
       - Human workflow and UX layer
       - richer production operations and scheduling
-    open_questions:
-      - "Must a saved v2 run reload when its manifest names an older version of a walker that returned no result in that run? Owner: repository owner. Blocks WI-5.1.8 only. Options are in PRD-5.1-v2, Open questions."
+    open_questions: []
     closed_decisions:
       - id: DECISION-MVP-01
         date: "2026-04-19"
@@ -306,6 +304,7 @@ module_dashboards:
       - "2026-12-27: The split work items, written by a model, are planned but none is built. WI-5.1.6 is ready, WI-5.1.7 is blocked by WI-5.1.6 and WI-1.1.14, and WI-5.1.8 is blocked by WI-5.1.7 and by the repository owner's open question on saved runs. PRD-5.1-v2 now assigns each requirement to one of the three and records that question, which blocks WI-5.1.8 only."
       - "2026-12-27: WI-1.1.14 is done. PR #231 merged as c0db171; an invalid container in a risk pack now raises ValueError. WI-5.1.6 is done. PR #232 merged as 9f70f7e and added the v2 contracts, run identity and routing policy, which no run uses yet. WI-5.1.7 is ready. WI-5.1.8 is blocked by WI-5.1.7 and by the repository owner's open question on saved runs."
       - "2026-12-27: WI-5.1.7 is done. PR #234 merged as bc04e53. The v2 daily run now works with both analytical walkers but is not exported, and saved results are not built. WI-5.1.8 is blocked by the repository owner's open question on saved runs."
+      - "2026-12-29: WI-5.1.8 is ready. The PM reads the owner's reply as Option A in PRD-5.1-v2. An older walker version in a saved manifest is accepted only if that walker returned no result in the run."
 
 components:
   modules:
@@ -358,7 +357,7 @@ components:
         - MODULE-1-VAR
       missing_for_mvp: []
       next_recommended_slices:
-        - No immediate MVP gap; extend only if new control families are required.
+        - Deliver WI-2.1.8 to reject contradictory control rows and validate saved assessment status.
       sub_components:
         - name: contracts
           path: src/modules/controls_integrity/contracts/
@@ -498,7 +497,7 @@ components:
         - saved v2 results, replay and public export (WI-5.1.8)
         - governance-ready downstream path
       next_recommended_slices:
-        - Deliver WI-5.1.8 per PRD-5.1-v2 after the repository owner answers the open question on saved runs.
+        - Deliver WI-5.1.8 per PRD-5.1-v2.
     - id: ORCH-LIMIT-BREACH
       name: Limit Breach
       status: proposed
