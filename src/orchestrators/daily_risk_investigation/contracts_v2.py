@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Iterator, Mapping
 from datetime import date, datetime
 from itertools import pairwise
 
@@ -48,6 +48,28 @@ from .replay_v2 import ORCHESTRATOR_VERSION, FrozenModel, ReplayManifest, RiskUn
 _RUN_ID_PATTERN = r"^drun_[0-9a-f]{64}$"
 
 
+def _check_typed_copy(value: BaseModel) -> None:
+    """Check declared fields without replacing the supplied instance.
+
+    A model_copy(update=...) skips validation, as can an already typed nested
+    model. Dump in Python mode so strict validation still sees the enum types
+    and tuple containers. Serializer errors also catch invalid iterators before
+    a nested model can consume them.
+    """
+    try:
+        fields = value.model_dump(warnings="error")
+    except (TypeError, ValueError) as error:
+        reason = {
+            IntegrityAssessment: "control assessment contradicts its declared types",
+            TargetHandoffEntry: "control handoff contradicts its declared types",
+            QuantInterpretation: "Quant interpretation does not follow its declared types",
+            TimeSeriesAssessment: "Time Series assessment does not follow its declared types",
+        }.get(type(value), f"invalid {type(value).__name__} fields")
+        raise ValueError(f"{reason}: {error}") from error
+    if type(value).model_validate(fields, strict=True) != value:
+        raise ValueError(f"{type(value).__name__} changes under validation")
+
+
 def _check_recorded_fields(profile: Mapping[str, object]) -> None:
     """Require explicit evidence before numeric coercion, including on unchecked typed copies."""
     if type(profile.get("history_points_used")) is not int:
@@ -90,6 +112,10 @@ class TargetResultV2(FrozenModel):
         """Check raw fields before the risk model can calculate missing deltas or coerce numbers."""
         if not isinstance(data, Mapping):
             return data
+        for name in cls.model_fields:
+            value = data.get(name)
+            if isinstance(value, BaseModel):
+                _check_typed_copy(value)
         profiles = [data.get("profile")]
         for name in ("quant_interpretation", "time_series_assessment"):
             walker = data.get(name)
@@ -202,7 +228,7 @@ class DailyRunResultV2(FrozenModel):
 
     run_id: str = Field(pattern=_RUN_ID_PATTERN, strict=True)
     as_of_date: date
-    snapshot_id: str = Field(pattern=r"\S", strict=True)
+    snapshot_id: str = Field(strict=True)
     measure_type: MeasureType
     candidate_targets: tuple[NodeRef, ...] = Field(min_length=1)
     unit: RiskUnit
@@ -219,9 +245,27 @@ class DailyRunResultV2(FrozenModel):
     orchestrator_version: str
     generated_at: datetime
 
+    @model_validator(mode="before")
+    @classmethod
+    def check_typed_inputs(cls, data: object) -> object:
+        """Existing candidates and targets must satisfy their full models before routing."""
+        if isinstance(data, Mapping):
+            for name in ("candidate_targets", "targets"):
+                items = data.get(name)
+                if isinstance(items, Iterator):
+                    raise ValueError(f"{name} cannot be an iterator")
+                if isinstance(items, (list, tuple)):
+                    for item in items:
+                        if isinstance(item, BaseModel):
+                            _check_typed_copy(item)
+        return data
+
     @model_validator(mode="after")
     def validate_run(self) -> DailyRunResultV2:
         """Reject contradictions between the request, manifest, evidence and run decisions."""
+        if not self.snapshot_id.strip():
+            raise ValueError("snapshot_id must be a nonblank string")
+        _check_typed_copy(self.manifest)
         if self.orchestrator_version != ORCHESTRATOR_VERSION or self.manifest.orchestrator_version != ORCHESTRATOR_VERSION:
             raise ValueError("result and manifest require the current orchestrator version")
         if self.run_id != derive_run_id(

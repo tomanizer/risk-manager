@@ -15,7 +15,7 @@ import pytest
 
 from scripts.daily_var_fixtures import CALENDAR, CASE_LABELS, MISSING_BOOK, RATES, build_case
 from src.modules.controls_integrity import ControlsIntegrityFixturePack
-from src.modules.risk_analytics.contracts import MeasureType, NodeRef
+from src.modules.risk_analytics.contracts import MeasureType, NodeLevel, NodeRef
 from src.modules.risk_analytics.fixtures import FixtureIndex, RiskSummaryFixturePack
 from src.orchestrators import daily_risk_investigation as daily
 from src.orchestrators.daily_risk_investigation import DailyRunResultV2, ReplayManifest, RiskUnit, replay_v2, start_daily_run_v2, v2
@@ -69,6 +69,15 @@ def _refresh_id(saved: Saved, *, manifest: ReplayManifest | None = None) -> None
         saved["supersedes_run_id"],
         manifest if manifest is not None else ReplayManifest.model_validate(saved["manifest"]),
     )
+
+
+def _with_id(run: DailyRunResultV2, **changes: Any) -> Saved:
+    """Keep the ID valid even when a copied pin or candidate violates its own contract."""
+    fields = {**vars(run), **changes}
+    fields["run_id"] = replay_v2.derive_run_id(
+        run.as_of_date, fields["snapshot_id"], fields["candidate_targets"], run.measure_type, run.unit, run.supersedes_run_id, fields["manifest"]
+    )
+    return fields
 
 
 def _reject(saved: Saved, message: str) -> None:
@@ -256,6 +265,7 @@ def test_saved_older_walker_version_without_a_result(version: str, case: str, mo
     expected = run.model_copy(update={"manifest": run.manifest.model_copy(update={version: "v0.1.0"}), "run_id": saved["run_id"]})
     assert DailyRunResultV2.model_validate_json(json.dumps(saved)) == expected
     assert DailyRunResultV2.model_validate(saved) == expected
+    assert DailyRunResultV2(**vars(expected)) == expected
 
 
 @pytest.mark.parametrize("copy", COPIES)
@@ -355,12 +365,15 @@ def test_profile_dates_maximum() -> None:
     _reject(saved, "profile_dates.*\\s+Tuple should have at most 60 items")
 
 
-@pytest.mark.parametrize("blank", ("", " \t "))
+@pytest.mark.parametrize("blank", ("", " \t ", "\x1c", "\x1d", "\x1e", "\x1f"))
 def test_saved_snapshot_id_is_not_blank(blank: str) -> None:
     saved = _saved("blocked")
     saved["snapshot_id"] = blank
     _refresh_id(saved)
     _reject(saved, "snapshot_id")
+    run = DailyRunResultV2.model_validate_json(_original_json("blocked"))
+    with pytest.raises(ValueError, match="snapshot_id"):
+        DailyRunResultV2(**_with_id(run, snapshot_id=blank))
 
 
 @pytest.mark.parametrize("field", ("run_id", "unit", "manifest"))
@@ -678,3 +691,108 @@ def test_saved_absent_walker_still_needs_a_nonblank_version(version: str) -> Non
     saved["manifest"] = manifest.model_dump(mode="json")
     _refresh_id(saved, manifest=manifest)
     _reject(saved, f"manifest.{version}")
+
+
+@pytest.mark.parametrize(
+    ("pack", "field", "value"),
+    [
+        *((None, name, " \t ") for name in WALKERS),
+        *((pack, name, " \t ") for pack in ("risk", "controls") for name in ("data_version", "service_version")),
+        *((pack, "sha256", "bad") for pack in ("risk", "controls")),
+    ],
+)
+def test_typed_manifest_rechecks_every_pin(pack: str | None, field: str, value: str) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("blocked"))
+    change = {field: value} if pack is None else {pack: getattr(run.manifest, pack).model_copy(update={field: value})}
+    manifest = run.manifest.model_copy(update=change)
+    fields = _with_id(run, manifest=manifest)
+    with pytest.raises(ValueError, match=field):
+        DailyRunResultV2(**fields)
+    saved = _saved("blocked")
+    saved.update(manifest=manifest.model_dump(mode="json"), run_id=fields["run_id"])
+    _reject(saved, field)
+
+
+@pytest.mark.parametrize("node_id", (" \t ", " PADDED "))
+def test_typed_candidate_must_validate_unchanged(node_id: str) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("blocked"))
+    node = run.candidate_targets[0].model_copy(update={"node_id": node_id})
+    target = run.targets[0].model_copy(update={"node_ref": node})
+    fields = _with_id(run, candidate_targets=(node,), targets=(target,))
+    with pytest.raises(ValueError, match="node_id|NodeRef"):
+        DailyRunResultV2(**fields)
+
+
+@pytest.mark.parametrize("name", ("profile", "assessment"))
+@pytest.mark.parametrize(("field", "value"), (("legal_entity_id", "WRONG"), ("node_level", NodeLevel.BOOK)))
+def test_typed_evidence_must_match_its_scope_mirrors(name: str, field: str, value: object) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("failed"))
+    target = run.targets[0]
+    altered = getattr(target, name).model_copy(update={field: value})
+    with pytest.raises(ValueError, match=f"{field} must mirror node_ref"):
+        DailyRunResultV2(**{**vars(run), "targets": (target.model_copy(update={name: altered}),)})
+    with pytest.raises(ValueError, match=f"{field} must mirror node_ref"):
+        daily.TargetResultV2(**{**vars(target), name: altered})
+    saved = _saved("failed")
+    saved["targets"][0][name][field] = value
+    _reject(saved, f"{field} must mirror node_ref")
+
+
+@pytest.mark.parametrize("field", ("trust_state", "assessment_status"))
+def test_typed_assessment_rejects_text_before_the_control_gate(field: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("jump"))
+    target = run.targets[0]
+    assert target.assessment is not None
+    text = getattr(target.assessment, field).value
+    altered = target.assessment.model_copy(update={field: text})
+
+    def forbidden(*args: Any, **kwargs: Any) -> None:
+        pytest.fail("malformed typed evidence reached the control gate")
+
+    monkeypatch.setattr(daily.contracts_v2, "validate_assessment", forbidden)
+    monkeypatch.setattr(daily.contracts_v2, "_build_handoff_entry", forbidden)
+    with pytest.raises(ValueError, match=field):
+        DailyRunResultV2(**{**vars(run), "targets": (target.model_copy(update={"assessment": altered}),)})
+    with pytest.raises(ValueError, match=field):
+        daily.TargetResultV2(**{**vars(target), "assessment": altered})
+
+
+@pytest.mark.parametrize(("name", "field"), (("assessment", "check_results"), ("history", "points")))
+def test_typed_evidence_rejects_iterators_without_reading_them(name: str, field: str) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("jump"))
+    target = run.targets[0]
+    source = getattr(target, name)
+    values = getattr(source, field)
+    iterator = iter(values)
+    altered = source.model_copy(update={field: iterator})
+    with pytest.raises(ValueError, match=field):
+        DailyRunResultV2(**{**vars(run), "targets": (target.model_copy(update={name: altered}),)})
+    with pytest.raises(ValueError, match=field):
+        daily.TargetResultV2(**{**vars(target), name: altered})
+    assert tuple(iterator) == values
+
+
+@pytest.mark.parametrize("field", ("candidate_targets", "targets"))
+def test_typed_sequences_reject_iterators_without_reading_them(field: str) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("blocked"))
+    values = getattr(run, field)
+    iterator = iter(values)
+    with pytest.raises(ValueError, match=field):
+        DailyRunResultV2(**{**vars(run), field: iterator})
+    assert tuple(iterator) == values
+
+
+def test_typed_evidence_survives_validation_unchanged() -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("jump"))
+    checked = DailyRunResultV2(**vars(run))
+    assert checked.manifest is run.manifest
+    assert checked.candidate_targets[0] is run.candidate_targets[0]
+    assert checked.targets[0] is run.targets[0]
+    assert checked.model_dump_json() == run.model_dump_json()
+
+
+def test_snapshot_id_preserves_nonblank_text() -> None:
+    snapshot = " \x1c NEW-ID \x1f "
+    run = _run("blocked", snapshot_id=snapshot)
+    assert run.snapshot_id == snapshot
+    assert DailyRunResultV2.model_validate_json(run.model_dump_json()) == run
