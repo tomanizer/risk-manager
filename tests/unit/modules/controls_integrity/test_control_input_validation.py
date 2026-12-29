@@ -377,11 +377,68 @@ def test_pack_and_index_reject_degraded_reason_in_unflagged_typed_copy(controls,
     unflagged = snapshot.rows[0].model_copy(update={"is_row_degraded": False})
     copied = snapshot.model_copy(update={"rows": (unflagged,)})
     with pytest.raises(ValidationError, match="is_row_degraded"):
+        ControlsIntegrityFixturePack.model_validate({**data, "snapshots": [{**data["snapshots"][0], "rows": [unflagged]}]})
+    with pytest.raises(ValidationError, match="is_row_degraded"):
         ControlsIntegrityFixturePack.model_validate({**data, "snapshots": (copied,)})
     unsafe = pack.model_copy(update={"snapshots": (copied,)})
     with pytest.raises(ValidationError, match="is_row_degraded"):
         ControlsIntegrityFixturePack.model_validate(unsafe)
     _assert_index_rejects(unsafe)
+
+
+def _assert_revalidation_and_index_reject(value):
+    # A rejected first lookup must not exhaust a source and turn a retry into an empty index.
+    for _ in range(2):
+        with pytest.raises(ValueError):
+            ControlsIntegrityFixturePack.model_validate(value).build_index()
+        with pytest.raises(ValueError):
+            ControlsIntegrityFixtureIndex(ControlsIntegrityFixturePack.model_validate(value))
+
+
+@pytest.mark.parametrize("container", [iter, list, set], ids=["iterator", "list", "set"])
+@pytest.mark.parametrize("contradictory", [False, True], ids=["valid_rows", "contradictory_row"])
+@pytest.mark.parametrize("nested", [False, True], ids=["typed_pack", "snapshot_in_mapping"])
+def test_revalidation_does_not_consume_or_coerce_copied_rows(controls, container, contradictory, nested):
+    data, _, _ = controls
+    pack = ControlsIntegrityFixturePack.model_validate(data)
+    if contradictory:
+        pack = _replace_failed_row(pack, {"reason_codes": (ReasonCode.CONTROL_ROW_DEGRADED,), "is_row_degraded": False})
+    snapshot = pack.snapshots[0]
+    rows = container(snapshot.rows)
+    copied = snapshot.model_copy(update={"rows": rows})
+    unsafe = pack.model_copy(update={"snapshots": (copied,)})
+    _assert_index_rejects(unsafe)
+    _assert_revalidation_and_index_reject({**data, "snapshots": [copied]} if nested else unsafe)
+    if container is iter:
+        assert tuple(rows) == snapshot.rows
+
+
+@pytest.mark.parametrize("field", ["calendar", "snapshots", "service_version"])
+def test_revalidation_does_not_repair_typed_pack_fields(controls, field):
+    pack = ControlsIntegrityFixturePack.model_validate(controls[0])
+    value = pack.service_version.encode() if field == "service_version" else list(getattr(pack, field))
+    unsafe = pack.model_copy(update={field: value})
+    _assert_index_rejects(unsafe)
+    _assert_revalidation_and_index_reject(unsafe)
+
+
+def test_typed_row_in_snapshot_mapping_keeps_its_reason_iterator_on_rejection(controls):
+    data, row, _ = controls
+    record = NormalizedControlRecord(**row)
+    reasons = iter(record.reason_codes)
+    data["snapshots"][0]["rows"] = [record.model_copy(update={"reason_codes": reasons})]
+    _assert_revalidation_and_index_reject(data)
+    assert tuple(reasons) == record.reason_codes
+
+
+def test_valid_serialized_and_typed_packs_keep_all_rows_on_retry(controls):
+    data, _, _ = controls
+    pack = ControlsIntegrityFixturePack.model_validate_json(json.dumps(data))
+    assert len(pack.snapshots[0].rows) == 5
+    typed_rows = {**data["snapshots"][0], "rows": list(pack.snapshots[0].rows)}
+    for source in (data, {**data, "snapshots": [typed_rows]}, {**data, "snapshots": list(pack.snapshots)}, pack):
+        assert ControlsIntegrityFixturePack.model_validate(source).build_index().pack == pack
+        assert ControlsIntegrityFixtureIndex(ControlsIntegrityFixturePack.model_validate(source)).pack == pack
 
 
 @pytest.mark.parametrize(

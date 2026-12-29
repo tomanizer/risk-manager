@@ -8,9 +8,9 @@ from collections import Counter
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Self
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, model_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ModelWrapValidatorHandler, model_validator
 
 from src.modules.controls_integrity.contracts import (
     CheckType,
@@ -47,8 +47,23 @@ def _require_exact_identifier(field: str, value: str) -> None:
         raise ValueError(f"{field} must not have leading or trailing whitespace")
 
 
+def _check_typed_copy[T: BaseModel](model: type[T], value: T) -> T:
+    """Check an already typed source before a permissive parse can consume or coerce its fields."""
+    try:
+        source = value.model_dump(warnings="error")
+    except TypeError as error:
+        # Dumping a set of models fails on unhashable dicts before validation starts.
+        raise ValueError("control pack contains an invalid container") from error
+    checked = model.model_validate(source, strict=True)
+    if checked != value:
+        raise ValueError("control pack changes under validation")
+    return checked
+
+
 def _require_recorded_fields(row: object) -> object:
     """Check what the typed record would default or strip in a serialized check."""
+    if isinstance(row, NormalizedControlRecord):
+        return _check_typed_copy(NormalizedControlRecord, row)
     if isinstance(row, Mapping):
         for field in ("reason_codes", "evidence_refs", "is_row_degraded"):
             if field not in row:
@@ -61,11 +76,20 @@ def _require_recorded_fields(row: object) -> object:
 _RecordedCheck = Annotated[NormalizedControlRecord, BeforeValidator(_require_recorded_fields)]
 
 
-class ControlsIntegrityFixtureSnapshot(BaseModel):
-    """One pinned snapshot slice of normalized control rows."""
+class _FixtureContainer(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
 
-    # Revisit row validators even when the pack receives a snapshot copied without validation.
-    model_config = ConfigDict(extra="forbid", frozen=True, revalidate_instances="always")
+    @model_validator(mode="wrap")
+    @classmethod
+    def _validate_input(cls, value: object, handler: ModelWrapValidatorHandler[Self]) -> Self:
+        # model_copy bypasses validation. Only serialized inputs should undergo ordinary parsing.
+        if isinstance(value, cls):
+            return _check_typed_copy(cls, value)
+        return handler(value)
+
+
+class ControlsIntegrityFixtureSnapshot(_FixtureContainer):
+    """One pinned snapshot slice of normalized control rows."""
 
     snapshot_id: str
     as_of_date: date
@@ -86,10 +110,8 @@ class ControlsIntegrityFixtureSnapshot(BaseModel):
         return self
 
 
-class ControlsIntegrityFixturePack(BaseModel):
+class ControlsIntegrityFixturePack(_FixtureContainer):
     """Synthetic normalized-control fixture pack aligned to Phase 1 snapshot and calendar pins."""
-
-    model_config = ConfigDict(extra="forbid", frozen=True, revalidate_instances="always")
 
     service_version: str
     data_version: str
@@ -140,15 +162,7 @@ class ControlsIntegrityFixtureIndex:
     def __init__(self, pack: ControlsIntegrityFixturePack) -> None:
         # A typed copy can bypass row validation. Check the entire normalized
         # source before a lookup can turn an invalid check into a pass.
-        try:
-            source = pack.model_dump(warnings="error")
-        except TypeError as error:
-            # Dumping a set of models fails on unhashable dicts before validation starts.
-            raise ValueError("control pack contains an invalid container") from error
-        checked = ControlsIntegrityFixturePack.model_validate(source, strict=True)
-        if checked != pack:
-            raise ValueError("control pack changes under validation")
-        pack = checked
+        pack = _check_typed_copy(ControlsIntegrityFixturePack, pack)
         self.pack = pack
         self.snapshots_by_id: dict[str, ControlsIntegrityFixtureSnapshot] = {s.snapshot_id: s for s in pack.snapshots}
         self.snapshots_by_date: dict[date, ControlsIntegrityFixtureSnapshot] = {s.as_of_date: s for s in pack.snapshots}
