@@ -5,7 +5,7 @@
 - **PRD ID:** PRD-5.1-v2
 - **Title:** Daily Risk Investigation Orchestrator v2, multi-walker investigation of a daily VaR move
 - **Phase:** Phase 2
-- **Status:** Ready for implementation. WI-5.1.5 is on `main` (PR #222). The repository owner approved the three-part split of the v2 run on 2026-12-27. WI-5.1.6 (contracts, identity and routing policy) is on `main` (PR #232). WI-5.1.7 (live run) is on `main` (PR #234). The v2 run works but is not exported from the package. WI-5.1.8 (saved results, replay and public export) is not built, and is blocked by one open question.
+- **Status:** Ready for implementation. WI-5.1.5 is on `main` (PR #222). The repository owner approved the three-part split of the v2 run on 2026-12-27. WI-5.1.6 (contracts, identity and routing policy) is on `main` (PR #232). WI-5.1.7 (live run) is on `main` (PR #234). The v2 run works but is not exported from the package. WI-5.1.8 (saved results, replay and public export) is ready for implementation.
 - **Layer:** Orchestrator
 - **Primary owner:** Technical Owner, Daily Risk Investigation
 - **Process owner:** Market Risk Process Owner
@@ -455,6 +455,8 @@ Equal inputs give byte-identical result JSON, including in a new process. Any ch
 
 Building a result and reloading one from JSON apply the same rules. A contradiction raises `ValueError`. Validation retrieves no fixtures, calculates no risk statistics and calls no walker entry point. It proves that the result is consistent with itself. Proving the source content requires a replay with the original packs.
 
+A manifest walker version is a record. Compare it with the current constant only through a returned result from that walker. If the walker returned no result for any target, an older version in the manifest is valid. If it returned a result for even one target, the result must match the manifest and pass `validate_for_handoff()`, which rejects a different walker version. The run ID always covers both recorded versions.
+
 Before the risk model can fill in defaults, check `profile` and every nested walker copy:
 
 - `delta_abs` and `delta_pct` must both be present as keys. Both are null without a prior value. Only `delta_pct` is null when the prior is zero. Both are populated for any other prior.
@@ -526,7 +528,7 @@ Beyond the synthetic cases, cover these with test-local packs:
 1. WI-5.1.5 builds the synthetic packs, their documentation and tests. It can start as soon as this PRD is accepted.
 2. WI-5.1.6 adds the v2 result types, the manifest and run ID, the pure routing rules and the checks on one target's evidence. It starts only after WI-5.1.5 and every contract it needs from "Dependencies and sequencing" are on `main`.
 3. WI-5.1.7 adds `start_daily_run_v2` for live inputs: request checks, the control gate, retrieval, walker calls, final profile checks and telemetry. It is on `main` (PR #234).
-4. WI-5.1.8 adds the run-level and saved-result checks, replay in a new process, the public exports and the adoption matrix note. It starts after the open question below is decided.
+4. WI-5.1.8 adds the run-level and saved-result checks, replay in a new process, the public exports and the adoption matrix note. It is ready to start.
 
 Each slice is one PR. No v2 name is exported from the package before WI-5.1.8.
 
@@ -540,22 +542,4 @@ Each slice is one PR. No v2 name is exported from the package before WI-5.1.8.
 
 ## Open questions
 
-One question is open, for the repository owner. It blocks WI-5.1.8 only.
-
-**Must a saved run reload when its manifest names an older version of a walker that returned no result in that run?** This arises when every target was held, unusable, excluded or skipped, and when that walker returned only errors.
-
-If a run holds a result from that walker, the answer is already settled: `validate_for_handoff()` rejects a result from another version (PRD-4.2-v2 and PRD-4.3), so the run is rejected. Without such a result, the text of this PRD supports both answers:
-
-- For rejecting: "Saved results" says that building and reloading apply the same rules, and "Run identity" takes the walker versions from the current constants even when no walker runs.
-- For reloading: none of the numbered "Saved results" rules compares the manifest with the current constants, and validation proves only that a result is consistent with itself.
-
-ADR-002 and ADR-003 require version metadata but set no reload rule. The archived v1 contract has no saved-result validation.
-
-| Option | Consequence |
-| --- | --- |
-| A. Reload it. Treat the manifest version as a record, and compare it with the current constant only through a returned walker result. | Held and blocked runs stay readable after a walker upgrade. An invented but nonblank version is not detected without a replay. Runs saved on the same day can differ in whether they reload. |
-| B. Reject it. Require both manifest versions to equal the current constants. | One simple rule for every run. Any walker upgrade makes all earlier saved runs unreadable by current code, even where the walker contributed nothing. They need the code of their own version. |
-
-The PRD author, an AI model, recommends option A. No stored evidence in such a run depends on the older walker rules, and the run ID still protects the recorded version. This recommendation is not a decision. After the owner decides, add the rule to "Saved results" before WI-5.1.8 starts.
-
-WI-5.1.5, WI-5.1.6 and WI-5.1.7 have no open workflow decision and are on `main`.
+None for this workflow. On 2026-12-29 the repository owner replied “yes reject contradictory control rows”. The PM reads “yes” as Option A on saved runs. A run with no result from a walker stays readable after that walker changes version. Validation alone cannot verify which version actually ran.

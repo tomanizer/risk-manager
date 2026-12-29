@@ -2,21 +2,13 @@
 
 ## Status
 
-**BLOCKED** - Slice C of the v2 daily run: saved results, replay and public export. The repository owner approved the split on 2026-12-27. WI-5.1.5 to WI-5.1.7 are done. This item starts after the repository owner answers the open question below.
-
-## Blocker
-
-| Blocker | Owner | What clears it |
-| --- | --- | --- |
-| Must a saved run reload when its manifest names an older version of a walker that returned no result in that run? | Repository owner | The owner decides, and the PRD author adds the rule to "Saved results" |
-
-This is the only blocker. Every other contract is on `main`, and the rest of this item was checked against the merged code at bc04e53. "After the owner answers" lists every line that depends on the answer.
+**READY** - Slice C adds saved results, replay and public export to the v2 daily run. The repository owner approved the split on 2026-12-27. WI-5.1.5 to WI-5.1.7 are done. The PM recorded Option A in PRD-5.1-v2 on 2026-12-29. No blockers remain.
 
 ## Linked PRD
 
 `docs/prds/phase-2/PRD-5.1-daily-risk-investigation-orchestrator-v2.md`
 
-Governing sections: "Saved results", the new-process proof in "Run identity", the export sentence in "Entry point and request", the adoption matrix sentence in "Telemetry", and "Open questions". WI-5.1.6 owns the manifest and run ID, and WI-5.1.7 owns the event. This matches the PRD's own labels.
+Governing sections: "Saved results", the new-process proof in "Run identity", the export sentence in "Entry point and request", and the adoption matrix sentence in "Telemetry". WI-5.1.6 owns the manifest and run ID, and WI-5.1.7 owns the event. This matches the PRD's own labels.
 
 ## Linked ADRs
 
@@ -138,7 +130,7 @@ The file in plain text does not exist yet.
 Three existing v2 tests must change with this slice. A scratch version of the new checks broke only these:
 
 - `test_models_are_frozen_and_reject_unknown_fields` and `test_supersedes_run_id_field` build a run with a placeholder run ID. Derive the real one.
-- `test_event_versions_equal_the_manifest` builds a run with invented versions, including the orchestrator version. See "After the owner answers".
+- In `test_event_versions_equal_the_manifest`, keep the invented walker versions on the blocked run and keep the orchestrator version at `2.0.0`.
 
 Also remove `test_v2_is_not_exported_yet`, which `test_public_exports` replaces. The v1 tests do not change.
 
@@ -177,7 +169,7 @@ Further criteria:
 - Building a result and reloading it apply the same rules. Every contradiction raises `ValueError`.
 - A missing delta key, a delta that is null when it should be populated, a delta that is a Boolean or string, and a `history_points_used` that is a Boolean, string or float are each rejected in all three profile copies.
 - A result or manifest with any orchestrator version other than `2.0.0` is rejected, even with a recomputed run ID.
-- A saved run whose manifest names an older version of a walker that returned no result follows the rule added after the owner's decision (see "After the owner answers"). A run that holds a result from another version of that walker is rejected in every case.
+- A saved run whose manifest names an older version of a walker that returned no result in the run reloads as an equal object. A run that holds a result from another version of that walker is rejected in every case.
 - `run_id` accepts only a string that is a complete run ID. Bytes are rejected, as for `supersedes_run_id`.
 - A run needs a nonblank snapshot ID and at least one candidate target, and has at most 60 profile dates.
 - An invalid `supersedes_run_id` is rejected on reload, even with a recomputed run ID.
@@ -195,7 +187,8 @@ Acceptance and replay:
 
 - `test_synthetic_cases_reload_equal_without_retrieval`: all ten cases
 - `test_replay_in_a_new_process_is_byte_identical`: all ten cases through the package export, in new processes with different `PYTHONHASHSEED` values
-- `test_reused_snapshot_id_gives_a_new_run_id`: risk values, control evidence, calendar, pack versions and walker versions. The walker-version part depends on the owner's answer. The orchestrator version is fixed, so `test_replay_v2.py` covers its effect on the ID.
+- `test_reused_snapshot_id_gives_a_new_run_id`: risk values, control evidence, calendar, pack versions and walker versions. Patch the walker constants in `replay_v2.py` one at a time on a run where neither walker runs. The orchestrator version is fixed, so `test_replay_v2.py` covers its effect on the ID.
+- `test_saved_older_walker_version_without_a_result` for each walker on a control hold, unusable comparison, control error, all targets excluded, blocked readiness, that walker alone failing and both walkers failing. Set an older manifest version, recompute the run ID and verify each saved run reloads as an equal object.
 - `test_correction_does_not_change_the_earlier_result`
 
 Rejection:
@@ -222,7 +215,6 @@ Rejection:
 - `test_rule_7_completion`: one case each for `assessed_count`, `partial`, `degraded`, `terminal_status` and `generated_at`
 - `test_repeated_targets_must_agree`: accepted with different display names, and rejected when one repeat has a walker error or is excluded
 - `test_saved_orchestrator_version_is_fixed`: result and manifest both 9.9.9 with a recomputed run ID, and each alone
-- `test_saved_older_walker_version_without_a_result`: see "After the owner answers"
 - `test_saved_correction_link`: the invalid values from WI-5.1.7, with a recomputed run ID
 
 The PRD's "Altered saved results" bullet:
@@ -243,41 +235,8 @@ Public surface:
 - Numbers are compared exactly.
 - A saved interpretation with another walker version is rejected by `validate_for_handoff()`. Replay it with the code of that version.
 
-## Open question for the repository owner
-
-Must a saved run reload when its manifest names an older version of a walker that returned no result in that run? The question has been put to the repository owner and is unanswered. PRD-5.1-v2 records it under "Open questions", with two options:
-
-- **A:** reload it, and treat the manifest version as a record
-- **B:** reject it, and require both manifest versions to equal the current constants
-
-Do not choose one in code. A run that holds a result from another walker version is already settled: it is rejected.
-
-## After the owner answers
-
-Only these lines depend on the answer. Everything else in this item stays.
-
-| Place | Option A: reload | Option B: reject |
-| --- | --- | --- |
-| PRD-5.1-v2 "Saved results", new sentence for the PRD author to add | "A manifest walker version is a record. Compare it with the current constant only through a returned result from that walker." | "Both manifest walker versions must equal the current constants, even when that walker returned no result." |
-| Source | No added check. `test_rule_3_walker_versions` covers the comparison. | One added check on `DailyRunResultV2`: `quant_version` and `time_series_version` equal `QUANT_WALKER_VERSION` and the Time Series `WALKER_VERSION` |
-| "Rules and tests" table | No added row | One row: "Manifest walker versions equal the current constants", Build, `test_saved_older_walker_version_without_a_result` |
-| Acceptance criterion on an older walker version | "... reloads as an equal object" | "... is rejected, even with a recomputed run ID" |
-| `test_saved_older_walker_version_without_a_result`, for each walker: control hold, unusable comparison, control error, all excluded, blocked, that walker failed, both walkers failed | Each reloads as an equal object | Each is rejected by the added check |
-| `test_event_versions_equal_the_manifest` | Keep the invented walker versions on the blocked run, and keep orchestrator version `2.0.0` | An invented version can no longer build a run. Patch the walker constants in `replay_v2.py` and wherever the new check reads them, on the blocked run. |
-| Walker versions in `test_reused_snapshot_id_gives_a_new_run_id` | Patch the constants in `replay_v2.py`, on a run where no walker runs | The same, and also where the new check reads them |
-
-Neither option changes `ReplayManifest`, which accepts any nonblank walker version, or any policy function.
-
-Then, for either option:
-
-1. The PRD author adds the sentence, closes the question under "Open questions" and updates the status line.
-2. Fill in the lines above, and delete this section and the question section.
-3. Set the status to READY with no blocker, mark criteria 5, 6 and 8 as met, and move the file to ready/.
-4. Remove the question from the registry and regenerate the dashboard.
-
 ## Stop conditions
 
-- The open question is unanswered, or its rule is not in the PRD.
 - A saved rule cannot be checked without retrieval, or needs a private copy of a module or walker rule.
 - An upstream validator accepts a contradiction that the PRD requires to be rejected, or rejects a genuine live result. Return the conflict to the PRD author.
 - The slice needs a change to v1 or shared infrastructure, `validated_daily_json()` or attribution code.
@@ -291,7 +250,7 @@ Then, for either option:
 
 ## Suggested agent
 
-PM / Coordination Agent until the open question is answered, then Coding Agent.
+Coding Agent.
 
 ## READY_CRITERIA (checklist - work_items/READY_CRITERIA.md)
 
@@ -299,8 +258,8 @@ PM / Coordination Agent until the open question is answered, then Coding Agent.
 2. **Scope clarity** - Met. Saved-result checks, exports and one matrix note, about 130 source lines. It is one reviewable PR.
 3. **Dependency clarity** - Met. WI-5.1.7 is done (PR #234), and the merged signatures are listed above.
 4. **Target location** - Met.
-5. **Acceptance clarity** - Met, except for the criterion that waits for the owner's decision.
-6. **Test clarity** - Met, except for the expected results that wait for the owner's decision. Unit and replay tests are named.
+5. **Acceptance clarity** - Met. The saved-result criteria include Option A.
+6. **Test clarity** - Met. Unit and replay tests are named.
 7. **Evidence / replay** - Met.
-8. **Decision closure** - Not met. The question above is with the repository owner and unanswered. No other decision is open.
+8. **Decision closure** - Met. PRD-5.1-v2 records the PM’s reading of the owner’s reply. Compare a manifest version with the current constant only through a returned walker result.
 9. **Shared infra** - Met. Canon and adoption impact are stated.
