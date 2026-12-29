@@ -6,9 +6,11 @@ import json
 import os
 import subprocess
 import sys
+from collections import UserDict, deque
 from datetime import date
 from functools import cache
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 import pytest
@@ -796,3 +798,157 @@ def test_snapshot_id_preserves_nonblank_text() -> None:
     run = _run("blocked", snapshot_id=snapshot)
     assert run.snapshot_id == snapshot
     assert DailyRunResultV2.model_validate_json(run.model_dump_json()) == run
+
+
+@pytest.mark.parametrize("container", (deque, set, frozenset))
+@pytest.mark.parametrize("field", ("candidate_targets", "targets", "profile_dates", "readiness_reason_codes"))
+def test_ordered_sequences_require_lists_or_tuples(field: str, container: Any) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("blocked"))
+    with pytest.raises(ValueError, match=field):
+        DailyRunResultV2(**{**vars(run), field: container(getattr(run, field))})
+
+
+@pytest.mark.parametrize("change", ({"legal_entity_id": "WRONG"}, {"trust_state": "BLOCKED"}))
+def test_deque_cannot_bypass_typed_evidence_validation(change: Saved) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("failed"))
+    target = run.targets[0]
+    assert target.assessment is not None
+    altered = target.model_copy(update={"assessment": target.assessment.model_copy(update=change)})
+    with pytest.raises(ValueError, match="targets"):
+        DailyRunResultV2(**{**vars(run), "targets": deque([altered])})
+
+
+def _reject_mixed_target(run: DailyRunResultV2, target: Saved, message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        daily.TargetResultV2(**target)
+    with pytest.raises(ValueError, match=message):
+        DailyRunResultV2(**{**vars(run), "targets": [target]})
+
+
+@pytest.mark.parametrize("field", ("evidence_id", "evidence_type"))
+@pytest.mark.parametrize("typed_check", (False, True))
+def test_copied_evidence_under_mixed_mappings(field: str, typed_check: bool) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("failed"))
+    target = run.targets[0]
+    assessment = target.assessment
+    assert assessment is not None
+    checks = list(assessment.check_results)
+    check = checks[3]
+    bad = check.evidence_refs[0].model_copy(update={field: ""})
+    mixed = check.model_copy(update={"evidence_refs": (bad,)}) if typed_check else {**vars(check), "evidence_refs": [bad]}
+    payload = {**vars(assessment), "check_results": (*checks[:3], mixed, *checks[4:])}
+    _reject_mixed_target(run, {**vars(target), "assessment": payload}, field)
+
+
+@pytest.mark.parametrize("field", ("check_state", "check_type", "reason_codes"))
+def test_typed_check_with_text_in_an_assessment_mapping(field: str) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("failed"))
+    target = run.targets[0]
+    assert target.assessment is not None
+    checks = list(target.assessment.check_results)
+    check = checks[3]
+    text = tuple(code.value for code in check.reason_codes) if field == "reason_codes" else getattr(check, field).value
+    checks[3] = check.model_copy(update={field: text})
+    payload = {**vars(target.assessment), "check_results": checks}
+    _reject_mixed_target(run, {**vars(target), "assessment": payload}, field)
+
+
+def test_typed_point_with_text_date_in_a_history_mapping() -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("failed"))
+    target = run.targets[0]
+    assert target.history is not None
+    first, *rest = target.history.points
+    point = first.model_copy(update={"date": first.date.isoformat()})
+    history = {**vars(target.history), "points": [point, *rest]}
+    _reject_mixed_target(run, {**vars(target), "history": history}, "date")
+
+
+@pytest.mark.parametrize("container", (deque, set, frozenset, iter))
+def test_mixed_history_rejects_other_containers_without_consumption(container: Any) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("jump"))
+    target = run.targets[0]
+    assert target.history is not None
+    points = container(target.history.points)
+    _reject_mixed_target(run, {**vars(target), "history": {**vars(target.history), "points": points}}, "points")
+    if container is iter:
+        assert tuple(points) == target.history.points
+
+
+@pytest.mark.parametrize("mapping", (UserDict, MappingProxyType))
+@pytest.mark.parametrize("field", (*COPIES, "assessment"))
+def test_mapping_inputs_use_the_same_scope_validation_as_dicts(mapping: Any, field: str) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("jump" if field in COPIES[1:] else "failed"))
+    target = run.targets[0]
+    original = getattr(target, field)
+
+    def payload(**change: object) -> Saved:
+        if field in COPIES[1:]:
+            profile = mapping({**vars(original.risk_change_profile), **change})
+            return {**vars(target), field: {**vars(original), "risk_change_profile": profile}}
+        return {**vars(target), field: mapping({**vars(original), **change})}
+
+    assert DailyRunResultV2(**{**vars(run), "targets": [payload()]}) == run
+    _reject_mixed_target(run, payload(legal_entity_id="WRONG"), "legal_entity_id must mirror node_ref")
+
+
+@pytest.mark.parametrize("key", ("failed", "jump"))
+def test_valid_mixed_payloads_preserve_evidence_and_replay(key: str) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json(key))
+    target = run.targets[0]
+    assert target.assessment is not None and target.history is not None
+    checks = target.assessment.check_results
+    assessment = {**vars(target.assessment), "check_results": [*checks[:3], vars(checks[3]), *checks[4:]]}
+    point, *rest = target.history.points
+    history = {**vars(target.history), "points": (vars(point), *rest)}
+    mixed = {**vars(target), "assessment": assessment, "history": history}
+    fields = {**vars(run), "candidate_targets": list(run.candidate_targets), "manifest": vars(run.manifest), "targets": [mixed]}
+    checked = DailyRunResultV2(**fields)
+    assert checked == run
+    assert checked.targets[0].history is not None and checked.targets[0].history.points[1] is rest[0]
+    assert checked.model_dump_json() == run.model_dump_json()
+    assert DailyRunResultV2.model_validate(checked) is checked
+    assert daily.TargetResultV2.model_validate(target) is target
+
+
+def test_recursive_input_is_rejected_without_following_a_cycle() -> None:
+    saved = _saved("failed")
+    saved["targets"][0]["assessment"]["check_results"][3]["evidence_refs"] = [saved]
+    with pytest.raises(ValueError):
+        DailyRunResultV2.model_validate(saved)
+
+
+@pytest.mark.parametrize("fault", ("manifest", "scope", "outcome", "driver", "control-status", "iterator"))
+def test_existing_model_instances_are_rechecked(fault: str) -> None:
+    run = DailyRunResultV2.model_validate_json(_original_json("failed"))
+    target = run.targets[0]
+    assert target.assessment is not None
+    if fault == "manifest":
+        manifest = run.manifest.model_copy(update={"quant_version": " "})
+        altered = run.model_copy(update=_with_id(run, manifest=manifest))
+        message = "quant_version"
+    elif fault == "iterator":
+        iterator = iter(run.targets)
+        altered = run.model_copy(update={"targets": iterator})
+        message = "targets"
+    else:
+        change: dict[str, object]
+        if fault == "scope":
+            change = {"assessment": target.assessment.model_copy(update={"legal_entity_id": "WRONG"})}
+            message = "legal_entity_id"
+        elif fault == "control-status":
+            change = {"assessment": target.assessment.model_copy(update={"trust_state": "BLOCKED"})}
+            message = "trust_state"
+        elif fault == "outcome":
+            change = {"outcome": daily.TargetOutcome.FAILED}
+            message = "outcome"
+        else:
+            change = {"driver_status": daily.DriverStatus.UNCONFIRMED}
+            message = "driver status"
+        bad_target = target.model_copy(update=change)
+        altered = run.model_copy(update={"targets": (bad_target,)})
+        with pytest.raises(ValueError, match=message):
+            daily.TargetResultV2.model_validate(bad_target)
+    with pytest.raises(ValueError, match=message):
+        DailyRunResultV2.model_validate(altered)
+    if fault == "iterator":
+        assert tuple(iterator) == run.targets

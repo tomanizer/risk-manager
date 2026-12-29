@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator, Mapping
+import typing
+from collections.abc import Mapping
 from datetime import date, datetime
 from itertools import pairwise
+from types import NoneType, UnionType
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, ModelWrapValidatorHandler, ValidationInfo, model_validator
 
 from src.modules.controls_integrity import IntegrityAssessment, validate_assessment
 from src.modules.risk_analytics import PROFILE_WINDOW_DAYS, RiskChangeProfile, validate_saved_profile_history, validate_saved_profile_sources
@@ -70,6 +72,62 @@ def _check_typed_copy(value: BaseModel) -> None:
         raise ValueError(f"{type(value).__name__} changes under validation")
 
 
+def _prepare_nested_model(kind: object, value: object) -> object:
+    # Nested daily results make the same checks at their own boundary.
+    if not isinstance(kind, type) or not issubclass(kind, BaseModel) or issubclass(kind, _CheckedResult):
+        return value
+    if isinstance(value, kind):
+        _check_typed_copy(value)
+    elif isinstance(value, Mapping):
+        return _prepare_inputs(kind, value)
+    return value
+
+
+def _prepare_inputs(model: type[BaseModel], values: Mapping[str, object]) -> dict[str, object]:
+    """Follow only the finite declared model structure, even if the input contains a cycle.
+
+    Some upstream before-validators check for dict explicitly. Give them
+    ordinary dictionaries and retain the original typed instances. Reject
+    unsupported sequences before any validator can reorder or consume them.
+    """
+    fields = dict(values)
+    for name, field in model.model_fields.items():
+        value = fields.get(name)
+        if value is None:
+            continue
+        kind = field.annotation
+        # These contracts contain optional models and homogeneous tuples.
+        if isinstance(kind, UnionType):
+            kind = next(option for option in typing.get_args(kind) if option is not NoneType)
+        if typing.get_origin(kind) is tuple:
+            if not isinstance(value, (list, tuple)):
+                raise ValueError(f"{name} must be a tuple or list")
+            item_type = typing.get_args(kind)[0]
+            items = (_prepare_nested_model(item_type, item) for item in value)
+            fields[name] = tuple(items) if isinstance(value, tuple) else list(items)
+        else:
+            fields[name] = _prepare_nested_model(kind, value)
+    return fields
+
+
+class _CheckedResult(FrozenModel):
+    """Apply the same validation to Python mappings and already typed daily results."""
+
+    @model_validator(mode="wrap")
+    @classmethod
+    def check_inputs(cls, data: object, handler: ModelWrapValidatorHandler[typing.Self], info: ValidationInfo) -> typing.Self:
+        if isinstance(data, cls):
+            # Existing instances otherwise skip field validation. Recheck the
+            # original typed children and keep the valid instance unchanged.
+            fields = {name: value for name, value in vars(data).items() if name in cls.model_fields}
+            if cls.model_validate(fields, strict=True) != data:
+                raise ValueError(f"{cls.__name__} changes under validation")
+            return data
+        if info.mode == "python" and isinstance(data, Mapping):
+            data = _prepare_inputs(cls, data)
+        return handler(data)
+
+
 def _check_recorded_fields(profile: Mapping[str, object]) -> None:
     """Require explicit evidence before numeric coercion, including on unchecked typed copies."""
     if type(profile.get("history_points_used")) is not int:
@@ -82,7 +140,7 @@ def _check_recorded_fields(profile: Mapping[str, object]) -> None:
             raise ValueError(f"{field} must be a recorded number")
 
 
-class TargetResultV2(FrozenModel):
+class TargetResultV2(_CheckedResult):
     """Evidence, control decision and follow-up action for one requested target.
 
     A target cannot be built if its outcome, routing or walker results contradict the
@@ -112,10 +170,6 @@ class TargetResultV2(FrozenModel):
         """Check raw fields before the risk model can calculate missing deltas or coerce numbers."""
         if not isinstance(data, Mapping):
             return data
-        for name in cls.model_fields:
-            value = data.get(name)
-            if isinstance(value, BaseModel):
-                _check_typed_copy(value)
         profiles = [data.get("profile")]
         for name in ("quant_interpretation", "time_series_assessment"):
             walker = data.get(name)
@@ -219,7 +273,7 @@ def _scope_evidence(value: object) -> object:
     return value
 
 
-class DailyRunResultV2(FrozenModel):
+class DailyRunResultV2(_CheckedResult):
     """One v2 daily run: the request, its pins and one result for each requested target.
 
     Construction and JSON reload check internal consistency without retrieval.
@@ -245,27 +299,11 @@ class DailyRunResultV2(FrozenModel):
     orchestrator_version: str
     generated_at: datetime
 
-    @model_validator(mode="before")
-    @classmethod
-    def check_typed_inputs(cls, data: object) -> object:
-        """Existing candidates and targets must satisfy their full models before routing."""
-        if isinstance(data, Mapping):
-            for name in ("candidate_targets", "targets"):
-                items = data.get(name)
-                if isinstance(items, Iterator):
-                    raise ValueError(f"{name} cannot be an iterator")
-                if isinstance(items, (list, tuple)):
-                    for item in items:
-                        if isinstance(item, BaseModel):
-                            _check_typed_copy(item)
-        return data
-
     @model_validator(mode="after")
     def validate_run(self) -> DailyRunResultV2:
         """Reject contradictions between the request, manifest, evidence and run decisions."""
         if not self.snapshot_id.strip():
             raise ValueError("snapshot_id must be a nonblank string")
-        _check_typed_copy(self.manifest)
         if self.orchestrator_version != ORCHESTRATOR_VERSION or self.manifest.orchestrator_version != ORCHESTRATOR_VERSION:
             raise ValueError("result and manifest require the current orchestrator version")
         if self.run_id != derive_run_id(
