@@ -2,20 +2,33 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 from datetime import datetime
 from hashlib import sha256
+from pathlib import Path
+from types import ModuleType
 
 import pytest
 
-from examples.daily_var_pilot import generate
 from src.modules.controls_integrity import ControlsIntegrityFixturePack, validate_assessment
 from src.modules.risk_analytics.fixtures import RiskSummaryFixturePack
 from src.orchestrators.daily_risk_investigation import DailyRunResultV2, start_daily_run_v2
 
 
 @pytest.fixture(scope="module")
-def packet() -> bytes:
+def generate() -> ModuleType:
+    # Load the standalone example in this checkout without importing a package named "examples".
+    script = Path(__file__).resolve().parents[2] / "examples" / "daily_var_pilot" / "generate.py"
+    spec = importlib.util.spec_from_file_location("daily_var_pilot_generator", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+@pytest.fixture(scope="module")
+def packet(generate: ModuleType) -> bytes:
     return generate.build_packet()
 
 
@@ -25,14 +38,14 @@ def cases(packet: bytes) -> dict:
     return {case["id"]: case for case in [*data["cases"], data["correction"]]}
 
 
-def test_published_exercise_is_byte_identical(packet: bytes) -> None:
+def test_published_exercise_is_byte_identical(generate: ModuleType, packet: bytes) -> None:
     assert sha256(packet).hexdigest() == generate.PACKET_SHA256
     worksheet = generate.render(packet)
     assert sha256(worksheet).hexdigest() == generate.PILOT_SHA256
     assert worksheet == generate.PILOT.read_bytes()
 
 
-def test_every_saved_result_replays_from_pinned_packs(cases: dict) -> None:
+def test_every_saved_result_replays_from_pinned_packs(generate: ModuleType, cases: dict) -> None:
     assert list(cases) == ["W", *(f"D{i}" for i in range(1, 11)), "D10R"]
     assert len({item["run"]["run_id"] for item in cases.values()}) == 12
     for (slot, item), (release, risk, controls) in zip(cases.items(), generate.releases(), strict=True):
