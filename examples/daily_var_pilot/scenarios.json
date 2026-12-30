@@ -1,0 +1,358 @@
+{
+  "warm_up": {
+    "2025-09-01": 18.8,
+    "2025-09-02": 19.1,
+    "2025-09-03": 19.5,
+    "2025-09-04": 19.2,
+    "2025-09-05": 18.9,
+    "2025-09-08": 19.1,
+    "2025-09-09": 19.0,
+    "2025-09-10": 18.7,
+    "2025-09-11": 19.4,
+    "2025-09-12": 19.7,
+    "2025-09-15": 20.1,
+    "2025-09-16": 20.4,
+    "2025-09-17": 20.0,
+    "2025-09-18": 19.9,
+    "2025-09-19": 19.6,
+    "2025-09-22": 19.3,
+    "2025-09-23": 19.0,
+    "2025-09-24": 19.5,
+    "2025-09-25": 19.2,
+    "2025-09-26": 19.8,
+    "2025-09-29": 20.0,
+    "2025-09-30": 19.7,
+    "2025-10-01": 20.3,
+    "2025-10-02": 20.5,
+    "2025-10-03": 20.2,
+    "2025-10-06": 19.9,
+    "2025-10-07": 19.6,
+    "2025-10-08": 19.1,
+    "2025-10-09": 19.3,
+    "2025-10-10": 19.8,
+    "2025-10-13": 19.4,
+    "2025-10-14": 18.9,
+    "2025-10-15": 18.5,
+    "2025-10-16": 18.8,
+    "2025-10-17": 19.1,
+    "2025-10-20": 19.3,
+    "2025-10-21": 19.6,
+    "2025-10-22": 19.0,
+    "2025-10-23": 18.7,
+    "2025-10-24": 18.9,
+    "2025-10-27": 19.2,
+    "2025-10-28": 19.8,
+    "2025-10-29": 19.6,
+    "2025-10-30": 20.0,
+    "2025-10-31": 20.4,
+    "2025-11-03": 20.6,
+    "2025-11-04": 20.0,
+    "2025-11-05": 19.7,
+    "2025-11-06": 20.1,
+    "2025-11-07": 19.8,
+    "2025-11-10": 19.5,
+    "2025-11-11": 19.0,
+    "2025-11-12": 18.8,
+    "2025-11-13": 19.2,
+    "2025-11-14": 19.7,
+    "2025-11-17": 19.9,
+    "2025-11-18": 19.4,
+    "2025-11-19": 19.8,
+    "2025-11-20": 19.6
+  },
+  "initial": {
+    "2026-06-01": 22.8,
+    "2026-06-02": 22.5,
+    "2026-06-03": 22.9,
+    "2026-06-04": 23.3,
+    "2026-06-05": 23.0,
+    "2026-06-08": 22.7,
+    "2026-06-09": 23.4,
+    "2026-06-10": 23.6,
+    "2026-06-11": 23.1,
+    "2026-06-12": 22.9,
+    "2026-06-15": 23.5,
+    "2026-06-16": 23.7,
+    "2026-06-17": 24.1,
+    "2026-06-18": 23.8,
+    "2026-06-19": 24.2,
+    "2026-06-22": 24.1,
+    "2026-06-23": 23.9,
+    "2026-06-24": 23.2,
+    "2026-06-25": 23.3,
+    "2026-06-26": 22.8,
+    "2026-06-29": 22.4,
+    "2026-06-30": 22.6,
+    "2026-07-01": 22.2,
+    "2026-07-02": 22.4,
+    "2026-07-03": 22.9,
+    "2026-07-06": 23.0,
+    "2026-07-07": 23.4,
+    "2026-07-08": 23.1,
+    "2026-07-09": 23.8,
+    "2026-07-10": 24.4,
+    "2026-07-13": 24.9,
+    "2026-07-14": 24.3,
+    "2026-07-15": 24.6,
+    "2026-07-16": 24.8,
+    "2026-07-17": 25.1,
+    "2026-07-20": 24.8,
+    "2026-07-21": 25.2,
+    "2026-07-22": 24.6,
+    "2026-07-23": 24.1,
+    "2026-07-24": 23.7,
+    "2026-07-27": 23.9,
+    "2026-07-28": 23.3,
+    "2026-07-29": 23.6,
+    "2026-07-30": 23.9,
+    "2026-07-31": 23.4,
+    "2026-08-03": 23.0,
+    "2026-08-04": 22.8,
+    "2026-08-05": 23.3,
+    "2026-08-06": 23.8,
+    "2026-08-07": 23.7,
+    "2026-08-10": 24.3,
+    "2026-08-11": 24.5,
+    "2026-08-12": 24.1,
+    "2026-08-13": 23.9,
+    "2026-08-14": 23.7,
+    "2026-08-17": 24.1,
+    "2026-08-18": 24.4,
+    "2026-08-19": 24.2,
+    "2026-08-20": 24.0
+  },
+  "releases": [
+    {
+      "id": "W",
+      "close": "2025-11-21",
+      "morning": "2025-11-24",
+      "value": 20.0,
+      "notes": [
+        {
+          "id": "N-00",
+          "time": "2025-11-24T07:55:00Z",
+          "source": "Desk",
+          "text": "A client swap rolled into the next maturity bucket near the close."
+        }
+      ]
+    },
+    {
+      "id": "D1",
+      "close": "2026-08-21",
+      "morning": "2026-08-24",
+      "value": 24.2,
+      "notes": [
+        {
+          "id": "N-01",
+          "time": "2026-08-24T07:55:00Z",
+          "source": "Desk",
+          "text": "The long end traded in both directions. The desk's end-of-day risk report ran on schedule."
+        }
+      ]
+    },
+    {
+      "id": "D2",
+      "close": "2026-08-24",
+      "morning": "2026-08-25",
+      "value": 27.5,
+      "notes": [
+        {
+          "id": "N-02",
+          "time": "2026-08-25T07:55:00Z",
+          "source": "Desk",
+          "text": "The desk puts the increase down to a new ten-year payer swap. The booking ticket gives trade size only."
+        }
+      ]
+    },
+    {
+      "id": "D3",
+      "close": "2026-08-25",
+      "morning": "2026-08-26",
+      "value": 27.5,
+      "reconciliation": {
+        "state": "FAIL",
+        "reason": "RECONCILIATION_FAIL",
+        "evidence_id": "EX-03",
+        "is_row_degraded": false
+      },
+      "notes": [
+        {
+          "id": "EX-03",
+          "time": "2026-08-26T07:50:00Z",
+          "source": "Controls",
+          "text": "The desk ledger and the risk run differ by two amendment IDs for the 25 August close. The exception is open."
+        },
+        {
+          "id": "N-03",
+          "time": "2026-08-26T07:55:00Z",
+          "source": "Desk",
+          "text": "Two swap amendments went through just before the close. The desk sees the same headline as yesterday."
+        }
+      ]
+    },
+    {
+      "id": "D4",
+      "close": "2026-08-26",
+      "morning": "2026-08-27",
+      "value": 26.4,
+      "reconciliation": {
+        "state": "WARN",
+        "reason": "RECONCILIATION_WARN",
+        "evidence_id": "EX-04",
+        "is_row_degraded": true
+      },
+      "notes": [
+        {
+          "id": "EX-13",
+          "time": "2026-08-26T11:10:00Z",
+          "source": "Operations",
+          "text": "Controls matched the two amendment IDs for 25 August. The confirmed level remains £27.5m."
+        },
+        {
+          "id": "EX-04",
+          "time": "2026-08-27T07:50:00Z",
+          "source": "Controls",
+          "text": "Totals agree for 26 August. The allocation detail in the reconciliation export ends mid-file. The control owner marked the row degraded."
+        },
+        {
+          "id": "N-04",
+          "time": "2026-08-27T07:55:00Z",
+          "source": "Desk",
+          "text": "Most activity was in short maturities. The desk expects the end-of-day allocation file to be final."
+        }
+      ]
+    },
+    {
+      "id": "D5",
+      "close": "2026-08-27",
+      "morning": "2026-08-28",
+      "value": 22.0,
+      "notes": [
+        {
+          "id": "EX-14",
+          "time": "2026-08-27T11:20:00Z",
+          "source": "Operations",
+          "text": "The complete 26 August allocation report matched the ledger. The level remains £26.4m."
+        },
+        {
+          "id": "N-05",
+          "time": "2026-08-28T07:55:00Z",
+          "source": "Desk",
+          "text": "The desk credits yesterday's hedge for the fall and wants to close the query. Its summary lists gross notional only."
+        }
+      ]
+    },
+    {
+      "id": "D6",
+      "close": "2026-08-28",
+      "morning": "2026-09-01",
+      "value": 22.3,
+      "missing_check": "PUBLICATION_READINESS",
+      "notes": [
+        {
+          "id": "N-06",
+          "time": "2026-09-01T07:55:00Z",
+          "source": "Desk",
+          "text": "The Friday number is visible on the desk screen after the long weekend."
+        }
+      ]
+    },
+    {
+      "id": "D7",
+      "close": "2026-09-01",
+      "morning": "2026-09-02",
+      "value": 23.6,
+      "status": "DEGRADED",
+      "notes": [
+        {
+          "id": "EX-16",
+          "time": "2026-09-01T10:15:00Z",
+          "source": "Operations",
+          "text": "Publication readiness for the 28 August release was confirmed after the morning cutoff. The level remains £22.3m."
+        },
+        {
+          "id": "EX-07",
+          "time": "2026-09-02T07:40:00Z",
+          "source": "Risk Reporting",
+          "text": "The 1 September close uses a provisional curve mark. The source level carries a degraded flag pending verification."
+        },
+        {
+          "id": "N-07",
+          "time": "2026-09-02T07:55:00Z",
+          "source": "Desk",
+          "text": "The desk copied the first number on the morning sheet into its meeting notes."
+        }
+      ]
+    },
+    {
+      "id": "D8",
+      "close": "2026-09-02",
+      "morning": "2026-09-03",
+      "value": 24.0,
+      "notes": [
+        {
+          "id": "EX-08",
+          "time": "2026-09-03T07:40:00Z",
+          "source": "Risk Reporting",
+          "text": "The 2 September close is verified. Verification of the 1 September curve mark remains open."
+        },
+        {
+          "id": "N-08",
+          "time": "2026-09-03T07:55:00Z",
+          "source": "Desk",
+          "text": "The desk used the 1 September sheet as its comparison for today's meeting."
+        }
+      ]
+    },
+    {
+      "id": "D9",
+      "close": "2026-09-03",
+      "morning": "2026-09-04",
+      "value": 24.0,
+      "verified_close": "2026-09-01",
+      "notes": [
+        {
+          "id": "EX-09",
+          "time": "2026-09-04T07:05:00Z",
+          "source": "Risk Reporting",
+          "text": "The verified 1 September release R2 replaces R1 in available history, with the level unchanged at £23.6m."
+        },
+        {
+          "id": "N-09",
+          "time": "2026-09-04T07:55:00Z",
+          "source": "Desk",
+          "text": "The desk reports replacing five-year swaps with longer maturities while keeping net notional roughly flat."
+        }
+      ]
+    },
+    {
+      "id": "D10",
+      "close": "2026-09-04",
+      "morning": "2026-09-07",
+      "value": 24.7,
+      "notes": [
+        {
+          "id": "N-10",
+          "time": "2026-09-07T07:55:00Z",
+          "source": "Desk",
+          "text": "The desk reports receiving fixed late in the session. The meeting pack uses this morning's release."
+        }
+      ]
+    },
+    {
+      "id": "D10R",
+      "close": "2026-09-04",
+      "morning": "2026-09-07",
+      "value": 23.8,
+      "supersedes": "D10",
+      "notes": [
+        {
+          "id": "EX-10",
+          "time": "2026-09-07T09:20:00Z",
+          "source": "Risk Reporting",
+          "text": "The second release replaces the 4 September figure in the meeting pack. Review copies of the first release already in circulation."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+<title>Morning VaR review | Synthetic exercise</title>
+<style>/*STYLES*/</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the case</a>
+<header class="mast">
+  <div class="wrap bar">
+    <div class="brand">
+      <svg aria-hidden="true" width="38" height="32" viewBox="0 0 38 32" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8">
+        <path d="M2 14 10 6 18 12 27 5 36 5" stroke="#72bdf9"/>
+        <path d="M2 21 10 13 18 19 27 12 36 12" stroke="#ffffff"/>
+        <path d="M2 28 10 20 18 26 27 19 36 19" stroke="#6bdfbc"/>
+      </svg>
+      <span>Morning VaR review</span><small>Synthetic exercise</small>
+    </div>
+    <div class="tools">
+      <span id="saveState" role="status"></span>
+      <button type="button" id="restore">Restore JSON</button>
+      <input type="file" hidden accept=".json,application/json" id="load" aria-label="Choose an exported worksheet backup">
+      <button type="button" id="backup">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1v9m-4-4 4 4 4-4M2 10v4h12v-4"/></svg>
+        Export JSON
+      </button>
+    </div>
+  </div>
+</header>
+<div class="strip">
+  <div class="wrap rail">
+    <div id="progress"></div>
+    <nav aria-label="Exercise">
+      <button type="button" id="help">How to review</button>
+      <button type="button" id="log">Review log</button>
+    </nav>
+  </div>
+</div>
+<div class="wrap">
+  <p id="warning" class="warning" role="alert" hidden></p>
+  <p id="notice" class="notice" role="status" hidden></p>
+</div>
+<noscript>This offline worksheet requires JavaScript. Please open the file in a browser with JavaScript enabled.</noscript>
+<main class="wrap" id="main" tabindex="-1"></main>
+<footer class="wrap">
+  <span>Fictional records only. Leave personal and desk information out of your notes.</span>
+  <span>Offline worksheet · v2 on <b id="revision"></b></span>
+</footer>
+<dialog id="guide" aria-labelledby="guideTitle">
+  <h2 id="guideTitle">How to review</h2>
+  <p>Take the morning call for a fictional rates desk. Decide whether the reported movement can be used, what needs checking and who should act. All dates follow the exercise calendar. Times are UTC.</p>
+  <ol>
+    <li>Read the release, controls and dated notes. Choose a first call and give a short reason, evidence reference, next action and responsible role.</li>
+    <li>Lock your first call to see the saved analysis. Compare the two. Your first view stays on record.</li>
+    <li>Choose your final call and assess the tool. You can agree with its conclusion and still find something important missing.</li>
+  </ol>
+  <p>Use <strong>Record as incomplete</strong> with a reason if you cannot finish a stage. A completed call of insufficient information is a valid judgement. Neither stage can be edited once locked. Review log shows earlier records.</p>
+  <p>The warm-up is separate from the ten review dates. No scores or timing comparisons are calculated. Only one date appears at a time, although the local file contains all the cases.</p>
+  <h3>Keeping your work</h3>
+  <p>Use one tab. The browser tries to save on this device. Export JSON before closing or moving the file. Keep the download local. To resume, reopen this file in the same browser or restore your backup in a fresh browser profile with a blank worksheet.</p>
+  <p>An export contains the entries you have reached, including draft text. It contains no unseen results. This file makes no external requests.</p>
+  <button type="button" class="primary" id="closeGuide">Back to review</button>
+</dialog>
+<script>/*SCRIPT*/</script>
+</body>
+</html>
