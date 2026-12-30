@@ -2,6 +2,8 @@
 
 AI-enabled market risk platform for daily investigation, FRTB / PLA controls, limits and approvals, operational integrity, desk status, governance reporting, and controlled change assessment.
 
+Try the [offline daily VaR exercise](examples/daily_var_pilot/README.md). Make ten morning calls for a fictional rates desk and compare each with the saved v2 investigation.
+
 ## Repository purpose
 
 This repository is the governed source of truth for:
