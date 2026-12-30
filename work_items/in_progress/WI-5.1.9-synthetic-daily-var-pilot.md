@@ -2,7 +2,7 @@
 
 ## Status
 
-**READY** — Publish the existing Sterling Curve solo exercise as one reproducible, offline example. No blockers remain.
+**IN PROGRESS** — The Sterling Curve solo exercise is a reproducible, offline example.
 
 ## Linked PRD
 
